@@ -1,0 +1,3 @@
+-- Replaces Roblox's default "Health" regeneration script.
+-- Skybreak handles all healing explicitly (syringes, med kits, abilities),
+-- so passive health regen must be disabled. Keep this script empty.
