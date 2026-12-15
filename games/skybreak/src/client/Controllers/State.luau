@@ -71,6 +71,8 @@ local State = {
 	spectating = nil :: Model?,
 	pings = {} :: { Ping },
 	eliminated = false,
+	respawnAt = 0, -- server time my respawn drop starts, 0 when none is coming
+	bannerCarrier = nil :: string?, -- teammate carrying my banner
 
 	InventoryChanged = Signal.new(),
 	MatchEvent = Signal.new(), -- (name, data)
@@ -438,11 +440,24 @@ function State.init()
 			State.killerName = if type(data.killer) == "string" then data.killer else nil
 		elseif name == "SquadEliminated" then
 			State.eliminated = true
+		elseif name == "RespawnIncoming" and type(data) == "table" then
+			State.respawnAt = if type(data.at) == "number" then data.at else 0
+			State.bannerCarrier = nil
+		elseif name == "Respawned" and type(data) == "table" then
+			if data.name == player.DisplayName then
+				State.respawnAt = 0
+			end
+		elseif name == "BannerTaken" and type(data) == "table" and type(data.names) == "table" then
+			if table.find(data.names, player.DisplayName) and type(data.by) == "string" then
+				State.bannerCarrier = data.by
+			end
 		elseif name == "EnteredLobby" or name == "MatchStarted" then
 			State.eliminated = false
 			State.killer = nil
 			State.killerName = nil
 			State.spectating = nil
+			State.respawnAt = 0
+			State.bannerCarrier = nil
 			table.clear(State.pings)
 		end
 		State.MatchEvent:Fire(name, data)

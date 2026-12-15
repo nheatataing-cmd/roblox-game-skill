@@ -458,6 +458,13 @@ function Effects.init()
 			if typeof(data.pos) == "Vector3" then
 				shards(data.pos)
 			end
+		elseif kind == "reload" then
+			-- lets you hear an enemy reloading nearby
+			local c = asModel(data.char)
+			local root = if c and c ~= State.character() then c:FindFirstChild("HumanoidRootPart") else nil
+			if root and root:IsA("BasePart") then
+				Sounds.at("reload", root.Position)
+			end
 		end
 	end)
 

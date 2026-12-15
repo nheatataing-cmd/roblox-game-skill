@@ -891,8 +891,24 @@ local function updateCenter(dt: number)
 			big = "YOU WERE ELIMINATED"
 			bigColor = C.bad
 		end
+		-- what happens next for me: respawn drop > banner in a box > banner carried
+		local respawnLeft = State.respawnAt - now
+		local bannerLeft = State.myNum("BannerExpiresAt") - now
+		local status = ""
+		if respawnLeft > 0 then
+			big = "RESPAWNING"
+			bigColor = C.good
+			status = string.format("Dropping in at the beacon in %ds", math.ceil(respawnLeft))
+		elseif not State.eliminated and bannerLeft > 0 then
+			status = "Your banner can be collected for " .. Theme.fmtTime(bannerLeft)
+		elseif not State.eliminated and State.bannerCarrier then
+			status = State.bannerCarrier .. " has your banner"
+		end
 		if target then
 			sub = "Spectating " .. displayNameOf(target) .. "  ·  click to switch"
+		end
+		if status ~= "" then
+			sub = if sub == "" then status else status .. "\n" .. sub
 		end
 	elseif mode == "play" then
 		if State.isDowned() then
@@ -915,13 +931,12 @@ local function updateCenter(dt: number)
 		end
 		local banners = State.myNum("BannerCount")
 		if banners > 0 and big == "" then
-			local left = State.myNum("BannerExpiresAt") - now
+			-- carried banners don't expire; only ones left in a box do
 			sub = string.format(
-				"Carrying %d banner%s  ·  take %s to a respawn beacon%s",
+				"Carrying %d banner%s  ·  take %s to a respawn beacon",
 				banners,
 				if banners == 1 then "" else "s",
-				if banners == 1 then "it" else "them",
-				if left > 0 then " (" .. Theme.fmtTime(left) .. ")" else ""
+				if banners == 1 then "it" else "them"
 			)
 		end
 	end
@@ -977,6 +992,31 @@ local function updateCenter(dt: number)
 	local edge = math.max(damageFlash, low * 0.6, if State.isDowned() then 0.5 else 0)
 	vignetteStroke.Transparency = 1 - edge * 0.55
 	deadeyeFrame.Visible = now < State.deadeyeUntil and mode == "play"
+end
+
+-- Callouts for match events that have no screen of their own.
+local function onMatchEvent(name: string, data: any)
+	if type(data) ~= "table" or not State.inMatch() then
+		return
+	end
+	local me = State.player.DisplayName
+	if name == "SquadOut" then
+		local mine = State.player:GetAttribute("SquadId")
+		if data.squadId ~= mine and type(data.remaining) == "number" then
+			toast(string.format("Squad eliminated  ·  %d left", data.remaining), "info")
+		end
+	elseif name == "BannerTaken" then
+		-- the carrier and the owners already get their own notice from the server
+		if type(data.by) == "string" and data.by ~= me and type(data.names) == "table" and not table.find(data.names, me) then
+			toast(data.by .. " picked up " .. table.concat(data.names, ", ") .. "'s banner", "good")
+		end
+	elseif name == "Respawned" then
+		if type(data.name) == "string" and data.name ~= me then
+			toast(data.name .. " is back in the fight", "good")
+		end
+	elseif name == "RingRound" and type(data.round) == "number" then
+		toast(string.format("Round %d  ·  next ring marked on the map", data.round), "warn")
+	end
 end
 
 --------------------------------------------------------------------------------
@@ -1039,6 +1079,7 @@ function HUD.init(gui: ScreenGui)
 	State.DamageTaken:Connect(onDamage)
 	State.Notified:Connect(toast)
 	State.KillFeed:Connect(addFeed)
+	State.MatchEvent:Connect(onMatchEvent)
 
 	local function rescale()
 		local y = workspace.CurrentCamera.ViewportSize.Y

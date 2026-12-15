@@ -15,6 +15,7 @@ local IDS: { [string]: { id: string, volume: number, pitch: number } } = {
 	kill = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.6, pitch = 1.2 },
 	explosion = { id = "rbxasset://sounds/collide.wav", volume = 0.8, pitch = 0.8 },
 	melee = { id = "rbxasset://sounds/swordslash.wav", volume = 0.5, pitch = 1.1 },
+	reload = { id = "rbxasset://sounds/unsheath.wav", volume = 0.35, pitch = 1.4 },
 	ping = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.4, pitch = 1 },
 	click = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.2, pitch = 2 },
 	empty = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.15, pitch = 3 },

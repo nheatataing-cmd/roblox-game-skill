@@ -443,6 +443,16 @@ function Weapon.init()
 		adsHeld = false
 	end)
 
+	-- reload sound once the server confirms the reload started
+	local wasReloading = false
+	State.InventoryChanged:Connect(function(inv: any)
+		local reloading = type(inv) == "table" and inv.reloading ~= nil
+		if reloading and not wasReloading then
+			Sounds.play("reload")
+		end
+		wasReloading = reloading
+	end)
+
 	RunService:BindToRenderStep("SkybreakWeapon", Enum.RenderPriority.Camera.Value + 2, update)
 end
 
