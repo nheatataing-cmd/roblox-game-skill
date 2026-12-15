@@ -197,6 +197,7 @@ local function eject(c: Combatant, position: Vector3, leader: Combatant?, offset
 	root.AssemblyLinearVelocity = dir * 20
 	syncPlayer(c)
 	if c.player then
+		character:SetAttribute("Move", "skydive")
 		skydiveRemote:FireClient(c.player, {
 			mode = "drop",
 			leader = if leader then leader.character else nil,
@@ -279,6 +280,9 @@ function DropShip.redeploy(c: Combatant, kind: string)
 	if c.isBot then
 		S.Bots.launch(c, velocity)
 	elseif c.player then
+		if c.character then
+			c.character:SetAttribute("Move", "skydive")
+		end
 		skydiveRemote:FireClient(c.player, { mode = "launch", velocity = velocity })
 	end
 end

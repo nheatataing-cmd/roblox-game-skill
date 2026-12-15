@@ -3,14 +3,36 @@
 -- routes character deaths to the lobby or the match.
 
 local Combatants = require(script.Parent.Combatants)
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Net = require(Shared.Net)
+local RateLimiter = require(Shared.Util.RateLimiter)
 
 type Combatant = Combatants.Combatant
 
 local Spawner = {}
 local S: any
 
+local MOVE_STATES = {
+	stand = true,
+	crouch = true,
+	slide = true,
+	zipline = true,
+	skydive = true,
+}
+local moveLimiter = RateLimiter.new(10, 15)
+
 function Spawner.init(services)
 	S = services
+	-- Cosmetic only: lets every client pose this character (crouch, skydive...).
+	Net.event("MoveState").OnServerEvent:Connect(function(player, state)
+		if not moveLimiter:Check(player) or type(state) ~= "string" or not MOVE_STATES[state] then
+			return
+		end
+		local character = player.Character
+		if character then
+			character:SetAttribute("Move", state)
+		end
+	end)
 end
 
 local function onDied(c: Combatant)
@@ -61,6 +83,7 @@ function Spawner.spawnPlayer(c: Combatant, cframe: CFrame, anchored: boolean?): 
 		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 		humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
 	end
+	character:SetAttribute("Move", "stand")
 	Combatants.attachCharacter(c, character, onDied)
 	return character
 end

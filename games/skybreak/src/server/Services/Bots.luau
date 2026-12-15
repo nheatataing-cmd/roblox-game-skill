@@ -263,6 +263,9 @@ function Bots.dropMember(c: Combatant, position: Vector3, leader: Combatant?, of
 		return
 	end
 	spawnBody(c, brain, position + offset)
+	if c.character then
+		c.character:SetAttribute("Move", "skydive")
+	end
 	brain.state = "Drop"
 	brain.drop = {
 		leader = leader,
@@ -283,6 +286,7 @@ local function land(c: Combatant, brain: Brain, position: Vector3, facing: Vecto
 		return
 	end
 	character:PivotTo(CFrame.lookAt(position, position + facing))
+	character:SetAttribute("Move", "stand")
 	root.Anchored = false
 	pcall(function()
 		root:SetNetworkOwner(nil)

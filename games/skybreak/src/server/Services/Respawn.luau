@@ -178,6 +178,9 @@ local function respawnPlayer(owner: Combatant, beaconPosition: Vector3)
 		S.Inventory.giveKit(owner, "respawn")
 		Combatants.sync(owner)
 		if owner.player then
+			if owner.character then
+				owner.character:SetAttribute("Move", "skydive")
+			end
 			skydiveRemote:FireClient(owner.player, { mode = "drop" })
 		end
 		S.Match.broadcastSquad(owner.squadId, "Respawned", { name = owner.name })
