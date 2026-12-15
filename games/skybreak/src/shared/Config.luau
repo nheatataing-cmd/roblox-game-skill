@@ -38,6 +38,7 @@ local Config = {
 	BOTS_ENABLED = true,
 	BOT_TARGET_SQUADS = if IS_STUDIO then 4 else 6, -- humans + bots
 	MAX_BOTS = 15,
+	BOT_FILL_HUMAN_SQUADS = true, -- top up human squads with bot teammates
 	BOT_NAME_PREFIX = "[BOT] ",
 	BOT_ACCURACY = 0.32, -- base chance a bot shot hits at point blank
 	BOT_REACTION = 0.6, -- seconds before a bot starts shooting a new target

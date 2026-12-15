@@ -600,9 +600,6 @@ local function tickCharge(dt: number)
 			c.speedMultUntil = 0
 			changed = true
 		end
-		if c.isBot and c.humanoid and c.state == "Alive" then
-			c.humanoid.WalkSpeed = Config.WALK_SPEED * 1.1 * c.speedMult
-		end
 		if changed then
 			Combatants.sync(c)
 		end
