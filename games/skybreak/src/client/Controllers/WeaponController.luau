@@ -255,13 +255,15 @@ end
 -- 4: cell if shields are down, else syringe. 5: battery, else medkit.
 local function smartHeal(big: boolean)
 	local hum = State.humanoid()
-	local health = if hum then hum.Health else 0
+	local healthMissing = hum ~= nil and hum.Health < hum.MaxHealth
 	local shieldMissing = State.myNum("Shield") < State.myNum("MaxShield")
 	local shieldItem = if big then "shield_battery" else "shield_cell"
 	local healthItem = if big then "medkit" else "syringe"
+	-- priority order, so some branches repeat on purpose
+	-- selene: allow(if_same_then_else)
 	if shieldMissing and have(shieldItem) then
 		useItem(shieldItem)
-	elseif health < 100 and have(healthItem) then
+	elseif healthMissing and have(healthItem) then
 		useItem(healthItem)
 	elseif have(shieldItem) then
 		useItem(shieldItem)

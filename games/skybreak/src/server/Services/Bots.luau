@@ -839,7 +839,7 @@ end
 --------------------------------------------------------------------------------
 -- Thinking
 --------------------------------------------------------------------------------
-local function thinkDowned(c: Combatant, brain: Brain, pos: Vector3)
+local function thinkDowned(c: Combatant, _brain: Brain, pos: Vector3)
 	local humanoid = c.humanoid
 	if not humanoid then
 		return

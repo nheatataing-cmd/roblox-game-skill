@@ -652,7 +652,7 @@ builders.industrial = function(ctx: Ctx, f: Folder, poi: MapLayout.POI)
 		color = C.concreteDark,
 		material = Enum.Material.Concrete,
 	})
-	for i = 1, 6 do
+	for _ = 1, 6 do
 		addLoot(ctx, (at(poi, rr(ctx, -100, 100), rr(ctx, -100, 100))).Position + Vector3.new(0, 1.5, 0), 2)
 	end
 end
@@ -730,7 +730,7 @@ builders.town = function(ctx: Ctx, f: Folder, poi: MapLayout.POI)
 	for i = -3, 3 do
 		block(ctx, f, Vector3.new(12, 3, 0.6), CFrame.new(poi.x + i * 14, 1.5, poi.z + 70), C.wood, Enum.Material.WoodPlanks, "Fence")
 	end
-	for i = 1, 5 do
+	for _ = 1, 5 do
 		addLoot(ctx, Vector3.new(poi.x + rr(ctx, -120, 120), 1.5, poi.z + rr(ctx, -12, 12)), poi.tier)
 	end
 end
@@ -889,7 +889,7 @@ builders.quarry = function(ctx: Ctx, f: Folder, poi: MapLayout.POI)
 	block(ctx, f, Vector3.new(170, 1, 150), CFrame.new(poi.x, 0.3, poi.z), C.sand, Enum.Material.Sand, "QuarryFloor")
 	-- conveyor ramp to the top of the west cliff
 	ramp(ctx, f, Vector3.new(poi.x + 10, 0.5, poi.z - 30), Vector3.new(-1, 0, 0), 60, 30, 6, C.metal, Enum.Material.DiamondPlate)
-	for i = 1, 7 do
+	for _ = 1, 7 do
 		rock(ctx, f, poi.x + rr(ctx, -60, 60), poi.z + rr(ctx, -60, 60), 0, rr(ctx, 1.2, 2.5))
 	end
 	for i, o in { { -30, 40 }, { 20, -50 }, { 40, 30 } } do
@@ -905,7 +905,7 @@ builders.quarry = function(ctx: Ctx, f: Folder, poi: MapLayout.POI)
 			bin = i == 2,
 		})
 	end
-	for i = 1, 6 do
+	for _ = 1, 6 do
 		addLoot(ctx, Vector3.new(poi.x + rr(ctx, -50, 50), 1.8, poi.z + rr(ctx, -50, 50)), 1)
 	end
 end
@@ -935,7 +935,7 @@ builders.outpost = function(ctx: Ctx, f: Folder, poi: MapLayout.POI)
 		local a = i / 8 * math.pi * 2
 		sandbags(ctx, f, at(poi, math.cos(a) * 62, math.sin(a) * 62, a + math.pi / 2), 12)
 	end
-	for i = 1, 4 do
+	for _ = 1, 4 do
 		addLoot(ctx, Vector3.new(poi.x + rr(ctx, -55, 55), poi.elevation + 1.8, poi.z + rr(ctx, -55, 55)), 2)
 	end
 end

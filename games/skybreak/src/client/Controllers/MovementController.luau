@@ -167,9 +167,9 @@ local function updateSlide(hum: Humanoid, root: BasePart)
 	local speed = slide.speed + (Config.CROUCH_SPEED - slide.speed) * frac * (1 - downhill)
 	hum.WalkSpeed = speed
 	hum:Move(slide.dir, false)
-	if (frac >= 1 and downhill < 0.15) or t > 3 then
-		endSlide()
-	elseif t > 0.2 and not grounded(hum) then
+	local slowedDown = frac >= 1 and downhill < 0.15
+	local leftGround = t > 0.2 and not grounded(hum)
+	if slowedDown or leftGround or t > 3 then
 		endSlide()
 	end
 end
@@ -382,7 +382,7 @@ function Movement.isFollowing(): boolean
 	return sky.active and sky.following
 end
 
-local function updateSky(hum: Humanoid, root: BasePart, dt: number)
+local function updateSky(_hum: Humanoid, root: BasePart, dt: number)
 	local cfg = Config.SKYDIVE
 	local elapsed = os.clock() - sky.started
 	local down = workspace:Raycast(root.Position, Vector3.new(0, -(cfg.LAND_DISTANCE + 8), 0), State.rayParams())

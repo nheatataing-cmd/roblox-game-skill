@@ -276,24 +276,24 @@ local selectRemote: RemoteEvent
 local function buildLegendSelect()
 	selectOverlay = overlay("LegendSelect", 0.15)
 	Theme.text(selectOverlay, "CHOOSE YOUR LEGEND", 34, {
-		Position = UDim2.new(0, 40, 0, 26),
+		Position = UDim2.fromOffset(40, 26),
 		Size = UDim2.new(1, -80, 0, 40),
 		FontFace = Theme.fonts.heavy,
 	})
 	selectTimer = Theme.text(selectOverlay, "", 28, {
-		Position = UDim2.new(0, 40, 0, 26),
+		Position = UDim2.fromOffset(40, 26),
 		Size = UDim2.new(1, -80, 0, 40),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextColor3 = C.accent,
 		FontFace = Theme.fonts.heavy,
 	})
 	selectRoster = Theme.text(selectOverlay, "", 16, {
-		Position = UDim2.new(0, 40, 0, 70),
+		Position = UDim2.fromOffset(40, 70),
 		Size = UDim2.new(1, -80, 0, 22),
 		TextColor3 = C.dim,
 	})
 	local holder = Theme.make("Frame", {
-		Position = UDim2.new(0, 40, 0, 110),
+		Position = UDim2.fromOffset(40, 110),
 		Size = UDim2.new(1, -80, 1, -150),
 		BackgroundTransparency = 1,
 		Parent = selectOverlay,
@@ -355,7 +355,7 @@ end
 local function buildKiosk()
 	kioskOverlay = overlay("LegendKiosk", 0.2)
 	Theme.text(kioskOverlay, "PRACTICE AS...", 30, {
-		Position = UDim2.new(0, 40, 0, 26),
+		Position = UDim2.fromOffset(40, 26),
 		Size = UDim2.new(1, -80, 0, 36),
 		FontFace = Theme.fonts.heavy,
 	})
@@ -367,7 +367,7 @@ local function buildKiosk()
 		setKiosk(false)
 	end)
 	local holder = Theme.make("Frame", {
-		Position = UDim2.new(0, 40, 0, 80),
+		Position = UDim2.fromOffset(40, 80),
 		Size = UDim2.new(1, -80, 1, -120),
 		BackgroundTransparency = 1,
 		Parent = kioskOverlay,
@@ -479,7 +479,7 @@ local function showBox(data: any)
 		end)
 		Theme.padding(b, 10)
 		Theme.make("Frame", {
-			Position = UDim2.new(0, -10, 0, -10),
+			Position = UDim2.fromOffset(-10, -10),
 			Size = UDim2.new(0, 4, 1, 20),
 			BackgroundColor3 = if rarity > 0 then Rarity.color(rarity) else C.line,
 			BorderSizePixel = 0,

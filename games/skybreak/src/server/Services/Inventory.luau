@@ -557,7 +557,11 @@ function Inventory.init(services)
 		end
 	end)
 
+	local snapshotLimiter = RateLimiter.new(2, 4)
 	Net.func("GetSnapshot").OnServerInvoke = function(player: Player): any
+		if not snapshotLimiter:Check(player) then
+			return nil
+		end
 		local c = Combatants.getByPlayer(player)
 		if not c then
 			return nil
