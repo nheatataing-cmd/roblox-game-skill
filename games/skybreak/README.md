@@ -11,14 +11,19 @@ straight copies get taken down.
 
 ## Status, honestly
 
-- **Never run in Roblox Studio.** It was written in a Linux container that
-  can't run Studio. What has been checked: every file type-checks in strict
-  mode against the full Roblox API, Selene lints are clean, client and server
-  agree on every remote, event, FX kind and attribute (tools/check-wiring.py),
-  35 unit tests of the game math and map builder pass, and the place file
-  builds with the map baked in. Gameplay feel, physics and timing haven't been
-  tested. Expect bugs on first Play. Run the checklist below and fix what
-  breaks.
+- **Never run in real Roblox Studio.** It was written in a Linux container
+  that can't run Studio. What has been checked: every file type-checks in
+  strict mode against the full Roblox API, Selene lints are clean, client and
+  server agree on every remote, event, FX kind and attribute
+  (tools/check-wiring.py), and 35 unit tests of the game math and map builder
+  pass. On top of that, a headless playtest (below) runs the real server and
+  client code in a fake engine through full matches: lobby, legend select,
+  drop, looting, fights, abilities, healing, knockdowns, revives, banners,
+  respawn beacons, the ring, the end screen and back to the lobby. It found
+  and fixed a real crash in the drop ship. What it can't tell you: how the
+  game feels, whether physics, animation and UI layout look right, and
+  anything about performance on real devices. Run the Studio checklist below
+  before you trust it.
 - **Placeholder audio.** Sounds are the stock `rbxasset://` sounds that ship
   with Roblox, so nothing needs uploading. They sound like it. Swap the ids in
   `src/client/Controllers/Sounds.luau`.
@@ -199,6 +204,8 @@ src/
     UI/              HUD, map, menus (all built in code)
   character/         empty Health script that turns off default regen
 tests/run.luau       unit tests (Lune)
+tests/sim/           headless playtest: a fake Roblox engine that runs the
+                     real scripts (see "Headless playtest")
 tools/               build, checks, map baking
 ```
 
@@ -219,11 +226,56 @@ bash tools/check.sh
 ```
 
 This runs, in order: luau-lsp type checking and lints, Selene, the
-cross-service call check, the server/client wiring check and the unit tests.
-It needs `rojo`, `luau-lsp` and the Roblox definitions file
+cross-service call check, the server/client wiring check, the unit tests and
+two headless playtests (a solo match and the respawn scenario). It takes
+about 40 seconds. It needs `rojo`, `luau-lsp` and the Roblox definitions file
 (`globalTypes.None.d.luau` from the luau-lsp repo, passed in `ROBLOX_DEFS`).
-Selene and Lune are optional and get skipped if they're missing. Selene
-downloads the Roblox API on its first run to make `roblox.yml`.
+Selene and Lune are optional and get skipped if they're missing; `SIM=0`
+skips the playtests. Selene downloads the Roblox API on its first run to make
+`roblox.yml`.
+
+## Headless playtest
+
+`tests/sim/` is a small fake Roblox engine written for Lune. It loads the
+place Rojo builds, starts the server Script, adds players whose LocalScripts
+run in their own context, and plays a match with a scripted player that only
+uses what a real player has: keys, mouse movement and clicks on visible
+buttons. Time is virtual, so a 10 minute match takes under two minutes and
+every run with the same seed plays out the same way.
+
+```bash
+rojo build default.project.json -o build/sim.rbxl
+rojo sourcemap default.project.json -o build/sourcemap.json
+lune run tests/sim/run.luau build/sim.rbxl --sourcemap build/sourcemap.json
+```
+
+Useful options: `--matches 3` plays several matches back to back,
+`--scenario respawn` adds human teammates who revive you, carry your banner
+and use a beacon, `--live` behaves like a live server instead of Studio,
+`--puppets 3 --leave-at 90` adds players and has one quit mid-match,
+`--immediate` switches signals from deferred to immediate, `--seed`,
+`--trace 5`, `--net Skydive`, `--profile`, `--echo`. The full list is at the
+top of `tests/sim/run.luau`.
+
+It reports what Studio would print in red, plus things Studio stays quiet
+about:
+
+- script errors, with the game file and line
+- remote payloads Roblox would mangle: mixed or sparse tables, functions,
+  Instances the other side can't see
+- infinite `WaitForChild` yields
+- Heartbeat or RenderStepped handlers that yield (the next frame re-enters
+  them while they're suspended; this is how the drop ship crash was found)
+- values data stores can't save
+- engine API misuse: `SetNetworkOwner` on anchored parts, `LoadAnimation`
+  before the character is in the game, `RenderStepped` on the server, and so on
+
+What it is not: Roblox. Physics is crude (humanoids walk, fall, jump and land;
+there are no real collisions or joints), nothing renders, attribute and
+property changes reach clients instantly while remote events take 50 ms, and
+GUI layout is a rough estimate. So it finds crashes and broken flows, not
+"this feels bad" or "this button is off screen". Anything it reports as a
+simulator gap is a missing piece of the fake engine, not a game bug.
 
 ## Tuning
 
