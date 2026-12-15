@@ -3,6 +3,7 @@
 --  * the ring wall (rebuilt from MatchState numbers every frame it moves)
 --  * the drop ship flying its path
 --  * procedural poses: downed (prone), crouch, slide, skydive
+--  * hit reactions layered on top (BodyMotion springs on root, waist, neck)
 --  * teammate outlines and nameplates
 
 local RunService = game:GetService("RunService")
@@ -11,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Legends = require(Shared.Defs.Legends)
+local BodyMotion = require(script.Parent.BodyMotion)
 local State = require(script.Parent.State)
 local Theme = require(script.Parent.Parent.UI.Theme)
 
@@ -159,8 +161,48 @@ end
 --------------------------------------------------------------------------------
 -- Poses
 --------------------------------------------------------------------------------
-type Pose = { joint: Motor6D, current: CFrame, base: CFrame, written: CFrame? }
+-- A joint we write on top of the animation. `written` remembers our last
+-- value: if the animation didn't overwrite it since, we start again from
+-- `base` instead of stacking offsets frame after frame.
+type JointWriter = { joint: Motor6D, base: CFrame, written: CFrame? }
+type Pose = { joint: Motor6D, current: CFrame, base: CFrame, written: CFrame?, waist: JointWriter?, neck: JointWriter? }
 local poses: { [Model]: Pose } = {}
+
+local function findJoint(model: Model, partName: string, jointName: string): Motor6D?
+	local p = model:FindFirstChild(partName)
+	local j = if p then p:FindFirstChild(jointName) else nil
+	return if j and j:IsA("Motor6D") then j else nil
+end
+
+local function writer(joint: Motor6D?): JointWriter?
+	if not joint then
+		return nil
+	end
+	return { joint = joint, base = CFrame.identity, written = nil }
+end
+
+-- Applies a rotation in the joint's own frame (rotation part of C0).
+local function applyJoint(w: JointWriter, offset: CFrame?)
+	if not w.joint.Parent then
+		return
+	end
+	local base = w.joint.Transform
+	if w.written and base == w.written then
+		base = w.base
+	end
+	w.base = base
+	if not offset then
+		if w.written then
+			w.joint.Transform = base
+			w.written = nil
+		end
+		return
+	end
+	local r = w.joint.C0.Rotation
+	local final = r:Inverse() * offset * r * base
+	w.joint.Transform = final
+	w.written = final
+end
 
 local function rootJoint(model: Model): Motor6D?
 	local lower = model:FindFirstChild("LowerTorso")
@@ -207,7 +249,14 @@ local function updatePoses(dt: number)
 			if not joint then
 				continue
 			end
-			local created: Pose = { joint = joint, current = CFrame.new(), base = CFrame.new(), written = nil }
+			local created: Pose = {
+				joint = joint,
+				current = CFrame.new(),
+				base = CFrame.new(),
+				written = nil,
+				waist = writer(findJoint(model, "UpperTorso", "Waist")),
+				neck = writer(findJoint(model, "Head", "Neck") or findJoint(model, "Torso", "Neck")),
+			}
 			pose = created
 			poses[model] = created
 		end
@@ -218,6 +267,15 @@ local function updatePoses(dt: number)
 		end
 		local target = targetPose(model)
 		p.current = p.current:Lerp(target, k)
+		if p.current:FuzzyEq(CFrame.identity, 1e-3) then
+			p.current = CFrame.identity
+		end
+		-- hit reactions ride on top of the pose
+		local rootHit, waistHit, neckHit = BodyMotion.offsets(model, dt)
+		local offset: CFrame? = if p.current == CFrame.identity then nil else p.current
+		if rootHit then
+			offset = if offset then offset * rootHit else rootHit
+		end
 		-- If no animation rewrote the joint since our last write, start from
 		-- the pose we saw before writing, or the offset would pile up.
 		local base = p.joint.Transform
@@ -226,8 +284,7 @@ local function updatePoses(dt: number)
 			base = p.base
 		end
 		p.base = base
-		if p.current:FuzzyEq(CFrame.identity, 1e-3) then
-			p.current = CFrame.identity
+		if not offset then
 			if written then
 				p.joint.Transform = base
 				p.written = nil
@@ -235,14 +292,21 @@ local function updatePoses(dt: number)
 		else
 			-- Apply the offset in the root part's space: T = C0^-1 * D * C0 * anim
 			local c0 = p.joint.C0
-			local final = c0:Inverse() * p.current * c0 * base
+			local final = c0:Inverse() * offset * c0 * base
 			p.joint.Transform = final
 			p.written = final
+		end
+		if p.waist then
+			applyJoint(p.waist, waistHit)
+		end
+		if p.neck then
+			applyJoint(p.neck, neckHit)
 		end
 	end
 	for model in poses do
 		if not seen[model] then
 			poses[model] = nil
+			BodyMotion.forget(model)
 		end
 	end
 end

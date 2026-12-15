@@ -7,6 +7,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Net = require(Shared.Net)
 local DamageMath = require(Shared.Logic.DamageMath)
+local Fx = require(script.Parent.Fx)
 
 type Combatant = Combatants.Combatant
 
@@ -132,6 +133,21 @@ function Damage.apply(attacker: Combatant?, victim: Combatant, amount: number, i
 		humanoid.Health = pool.health
 	end
 	Combatants.sync(victim)
+
+	-- Everyone nearby sees the body react to the hit (ring and bleed ticks
+	-- don't come from anywhere, so they don't push anyone around).
+	local character = victim.character
+	local to = info.position or Combatants.position(victim)
+	if character and to and dealt > 0 and info.source ~= "ring" and info.source ~= "bleedout" then
+		local from = info.fromPosition or (if attacker and attacker ~= victim then Combatants.position(attacker) else nil)
+		local dir = if from and (to - from).Magnitude > 0.05 then (to - from).Unit else Vector3.zero
+		Fx.emit("hurt", {
+			char = character,
+			dir = dir,
+			amount = dealt,
+			head = info.zone == "head",
+		}, to, 350)
+	end
 
 	-- Feedback to the shooter
 	if attacker and attacker.player and attacker ~= victim and dealt > 0 then

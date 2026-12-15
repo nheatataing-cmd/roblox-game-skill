@@ -65,6 +65,41 @@ MapLayout.JUMP_TOWERS = {
 	{ x = 200, z = -380 },
 }
 
+-- Roads between places. An end is a POI id (the road stops at its edge) or a
+-- point (the foot of a mesa ramp).
+export type RoadEnd = string | { x: number, z: number }
+export type Road = { a: RoadEnd, b: RoadEnd }
+
+MapLayout.ROAD_WIDTH = 18
+
+MapLayout.ROADS = {
+	{ a = { x = 0, z = 178 }, b = "docks" },
+	{ a = { x = 0, z = -178 }, b = "pumpworks" },
+	{ a = { x = -178, z = 0 }, b = "quarry" },
+	{ a = { x = 178, z = 0 }, b = { x = 516, z = -20 } },
+	{ a = "dustbowl", b = "docks" },
+	{ a = "forge", b = "pumpworks" },
+	{ a = "pumpworks", b = "relay" },
+	{ a = "relay", b = { x = 680, z = -184 } },
+	{ a = "crater", b = "docks" },
+	{ a = "quarry", b = "dustbowl" },
+	{ a = "quarry", b = "forge" },
+	{ a = "crater", b = { x = 516, z = -20 } },
+} :: { Road }
+
+-- Small roadside places between the POIs (tier 1 loot).
+export type Site = { id: string, name: string, road: number, t: number, kind: string }
+
+MapLayout.SITES = {
+	{ id = "crossing", name = "DUSTY CROSSING", road = 5, t = 0.55, kind = "crossing" },
+	{ id = "motel", name = "MILE 12 MOTEL", road = 9, t = 0.5, kind = "motel" },
+	{ id = "farm", name = "HOLLOW FARM", road = 10, t = 0.5, kind = "farm" },
+	{ id = "checkpoint", name = "EAST CHECKPOINT", road = 4, t = 0.5, kind = "checkpoint" },
+	{ id = "mission", name = "OLD MISSION", road = 2, t = 0.45, kind = "ruins" },
+	{ id = "camp", name = "PIPELINE CAMP", road = 7, t = 0.5, kind = "camp" },
+	{ id = "scrap", name = "SCRAP FIELD", road = 11, t = 0.5, kind = "scrapyard" },
+} :: { Site }
+
 function MapLayout.getPOI(id: string): POI?
 	for _, poi in MapLayout.POIS do
 		if poi.id == id then
@@ -97,6 +132,42 @@ function MapLayout.tierAt(x: number, z: number): number
 		return poi.tier
 	end
 	return 1
+end
+
+local function endPoint(e: RoadEnd, toward: RoadEnd): (number, number)
+	if type(e) == "table" then
+		return e.x, e.z
+	end
+	local poi = MapLayout.getPOI(e)
+	assert(poi, `road end {e} is not a POI`)
+	local tx: number, tz: number
+	if type(toward) == "table" then
+		tx, tz = toward.x, toward.z
+	else
+		local other = MapLayout.getPOI(toward)
+		assert(other, `road end {toward} is not a POI`)
+		tx, tz = other.x, other.z
+	end
+	local dx, dz = tx - poi.x, tz - poi.z
+	local len = math.sqrt(dx * dx + dz * dz)
+	local r = poi.radius * 0.95
+	return poi.x + dx / len * r, poi.z + dz / len * r
+end
+
+-- Where road i starts and ends: ax, az, bx, bz.
+function MapLayout.roadEnds(i: number): (number, number, number, number)
+	local road = MapLayout.ROADS[i]
+	local ax, az = endPoint(road.a, road.b)
+	local bx, bz = endPoint(road.b, road.a)
+	return ax, az, bx, bz
+end
+
+-- A site's position and the direction of its road (unit XZ).
+function MapLayout.sitePosition(site: Site): (number, number, number, number)
+	local ax, az, bx, bz = MapLayout.roadEnds(site.road)
+	local dx, dz = bx - ax, bz - az
+	local len = math.sqrt(dx * dx + dz * dz)
+	return ax + dx * site.t, az + dz * site.t, dx / len, dz / len
 end
 
 -- Small deterministic PRNG (Park-Miller). Gives the same map in Studio, in

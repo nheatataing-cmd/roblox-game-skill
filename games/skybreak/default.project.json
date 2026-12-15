@@ -2,21 +2,18 @@
   "name": "Skybreak",
   "tree": {
     "$className": "DataModel",
-
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
       "Shared": {
         "$path": "src/shared"
       }
     },
-
     "ServerScriptService": {
       "$className": "ServerScriptService",
       "Server": {
         "$path": "src/server"
       }
     },
-
     "StarterPlayer": {
       "$className": "StarterPlayer",
       "$properties": {
@@ -41,7 +38,6 @@
         }
       }
     },
-
     "Players": {
       "$className": "Players",
       "$properties": {
@@ -49,7 +45,6 @@
         "RespawnTime": 3
       }
     },
-
     "Workspace": {
       "$className": "Workspace",
       "$properties": {
@@ -58,30 +53,45 @@
         "Gravity": 196.2
       }
     },
-
     "Lighting": {
       "$className": "Lighting",
       "$properties": {
-        "Ambient": [0.36, 0.34, 0.33],
-        "OutdoorAmbient": [0.55, 0.52, 0.5],
-        "Brightness": 2.6,
-        "ClockTime": 15.2,
-        "GeographicLatitude": 30,
-        "EnvironmentDiffuseScale": 0.6,
-        "EnvironmentSpecularScale": 0.6,
+        "Ambient": [
+          0.33,
+          0.31,
+          0.3
+        ],
+        "OutdoorAmbient": [
+          0.52,
+          0.48,
+          0.44
+        ],
+        "Brightness": 3,
+        "ClockTime": 15.6,
+        "GeographicLatitude": 34,
+        "EnvironmentDiffuseScale": 1,
+        "EnvironmentSpecularScale": 1,
         "GlobalShadows": true,
-        "ShadowSoftness": 0.25,
+        "ShadowSoftness": 0.15,
         "Technology": "Future"
       },
       "Atmosphere": {
         "$className": "Atmosphere",
         "$properties": {
-          "Density": 0.28,
-          "Offset": 0.22,
-          "Color": [0.85, 0.76, 0.66],
-          "Decay": [0.55, 0.42, 0.36],
-          "Glare": 0.25,
-          "Haze": 1.2
+          "Density": 0.3,
+          "Offset": 0.25,
+          "Color": [
+            0.78,
+            0.7,
+            0.62
+          ],
+          "Decay": [
+            0.42,
+            0.33,
+            0.27
+          ],
+          "Glare": 0.35,
+          "Haze": 1.6
         }
       },
       "Sky": {
@@ -90,29 +100,41 @@
       "Bloom": {
         "$className": "BloomEffect",
         "$properties": {
-          "Intensity": 0.6,
+          "Intensity": 0.35,
           "Size": 24,
-          "Threshold": 1.6
+          "Threshold": 2
         }
       },
       "ColorGrade": {
         "$className": "ColorCorrectionEffect",
         "$properties": {
-          "Brightness": 0.02,
-          "Contrast": 0.08,
-          "Saturation": 0.06,
-          "TintColor": [1.0, 0.98, 0.95]
+          "Brightness": 0.01,
+          "Contrast": 0.12,
+          "Saturation": -0.08,
+          "TintColor": [
+            1.0,
+            0.97,
+            0.93
+          ]
         }
       },
       "SunRays": {
         "$className": "SunRaysEffect",
         "$properties": {
-          "Intensity": 0.06,
-          "Spread": 0.6
+          "Intensity": 0.08,
+          "Spread": 0.55
+        }
+      },
+      "DepthOfField": {
+        "$className": "DepthOfFieldEffect",
+        "$properties": {
+          "FarIntensity": 0.12,
+          "FocusDistance": 140,
+          "InFocusRadius": 220,
+          "NearIntensity": 0
         }
       }
     },
-
     "SoundService": {
       "$className": "SoundService",
       "$properties": {

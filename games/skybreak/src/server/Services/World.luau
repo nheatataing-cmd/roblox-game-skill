@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 
 local Config = require(Shared.Config)
 local MapBuilder = require(Shared.Map.MapBuilder)
+local Landscape = require(script.Parent.Landscape)
 
 local World = {}
 
@@ -49,6 +50,13 @@ function World.init()
 	end
 	World.map = map :: Folder
 	World.lobby = lobby :: Folder
+
+	-- natural ground: stand-in parts become real terrain
+	local started = os.clock()
+	local fills = Landscape.apply(map :: Instance)
+	if fills > 0 then
+		print(string.format("[World] Terrain: %d fills in %.2fs", fills, os.clock() - started))
+	end
 
 	local dynamic = ensureFolder(workspace, "Dynamic")
 	World.dynamic = dynamic

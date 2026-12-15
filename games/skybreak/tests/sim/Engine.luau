@@ -1122,6 +1122,125 @@ Proxy.methods("Workspace", {
 })
 
 --------------------------------------------------------------------------------
+-- Terrain: fills become invisible parts in workspace.SimTerrain, so raycasts
+-- and footing work. Carving (Air) is not emulated.
+--------------------------------------------------------------------------------
+local TERRAIN_MATERIALS = {}
+for _, name in {
+	"Air",
+	"Asphalt",
+	"Basalt",
+	"Brick",
+	"Cobblestone",
+	"Concrete",
+	"CrackedLava",
+	"Glacier",
+	"Grass",
+	"Ground",
+	"Ice",
+	"LeafyGrass",
+	"Limestone",
+	"Mud",
+	"Pavement",
+	"Rock",
+	"Salt",
+	"Sand",
+	"Sandstone",
+	"Slate",
+	"Snow",
+	"Water",
+	"WoodPlanks",
+} do
+	TERRAIN_MATERIALS[name] = true
+end
+
+local terrainReal = nil
+local simTerrain = nil
+
+local function checkTerrainMaterial(material, level)
+	if nativeTypeof(material) ~= "EnumItem" or material.EnumType ~= Enum.Material then
+		error("Terrain fill expects an Enum.Material", level + 1)
+	end
+	if not TERRAIN_MATERIALS[material.Name] then
+		error(`{material.Name} is not a terrain material`, level + 1)
+	end
+end
+
+local function terrainPart(shape, cf, size, material)
+	if material == Enum.Material.Air then
+		return
+	end
+	if not simTerrain or not simTerrain.Parent then
+		simTerrain = RInstance.new("Folder")
+		simTerrain.Name = "SimTerrain"
+		Proxy.createdIn[simTerrain] = SERVER
+		Proxy.setParent(simTerrain, workspaceReal)
+	end
+	local p = RInstance.new(if shape == "wedge" then "WedgePart" else "Part")
+	if shape == "ball" then
+		p.Shape = Enum.PartType.Ball
+	elseif shape == "cylinder" then
+		p.Shape = Enum.PartType.Cylinder
+	end
+	p.Name = "Terrain" .. material.Name
+	p.Anchored = true
+	p.Size = size
+	p.CFrame = cf
+	p.Transparency = 1
+	if material == Enum.Material.Water then
+		p.CanCollide = false
+	end
+	Proxy.createdIn[p] = SERVER
+	Proxy.setParent(p, simTerrain)
+end
+
+Proxy.define("Workspace", "Terrain", {
+	get = function()
+		return wrap(terrainReal)
+	end,
+})
+
+Proxy.methods("Terrain", {
+	FillBlock = function(_, cf, size, material)
+		checkTerrainMaterial(material, 2)
+		if nativeTypeof(cf) ~= "CFrame" or nativeTypeof(size) ~= "Vector3" then
+			error("FillBlock(cframe: CFrame, size: Vector3, material)", 2)
+		end
+		terrainPart("block", cf, size, material)
+	end,
+	FillBall = function(_, center, radius, material)
+		checkTerrainMaterial(material, 2)
+		checkVector(center, "center")
+		terrainPart("ball", CFrame.new(center), Vector3.new(radius * 2, radius * 2, radius * 2), material)
+	end,
+	FillWedge = function(_, cf, size, material)
+		checkTerrainMaterial(material, 2)
+		terrainPart("wedge", cf, size, material)
+	end,
+	FillCylinder = function(_, cf, height, radius, material)
+		checkTerrainMaterial(material, 2)
+		terrainPart("cylinder", cf * CFrame.Angles(0, 0, math.rad(90)), Vector3.new(height, radius * 2, radius * 2), material)
+	end,
+	SetMaterialColor = function(_, material, color)
+		checkTerrainMaterial(material, 2)
+		if nativeTypeof(color) ~= "Color3" then
+			error("SetMaterialColor expects a Color3", 2)
+		end
+	end,
+	GetMaterialColor = function()
+		return Color3.new(0.5, 0.5, 0.5)
+	end,
+	Clear = function()
+		if simTerrain then
+			Proxy.destroy(simTerrain)
+			simTerrain = nil
+		end
+	end,
+	ReplaceMaterial = function() end,
+	FillRegion = function() end,
+})
+
+--------------------------------------------------------------------------------
 -- RunService and UserInputService
 --------------------------------------------------------------------------------
 Proxy.methods("RunService", {
@@ -3433,6 +3552,13 @@ function Engine.boot(options)
 		end)
 	end
 	Engine.game, Engine.workspace, Engine.players = gameReal, workspaceReal, playersReal
+
+	terrainReal = workspaceReal:FindFirstChildOfClass("Terrain")
+	if not terrainReal then
+		terrainReal = RInstance.new("Terrain")
+		terrainReal.Name = "Terrain"
+		terrainReal.Parent = workspaceReal
+	end
 
 	local camera = workspaceReal:FindFirstChildOfClass("Camera")
 	if not camera then

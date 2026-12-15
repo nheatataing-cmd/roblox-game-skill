@@ -105,7 +105,7 @@ Engine.boot({
 for _ = 1, 20 do
 	Engine.step(DT)
 end
-Engine.promoteStatic({ "Map", "Lobby" })
+Engine.promoteStatic({ "Map", "Lobby", "SimTerrain" })
 
 if options.scenario == "respawn" then
 	-- four humans make two squads of two, so the tester always has a human

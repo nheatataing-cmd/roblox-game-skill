@@ -22,6 +22,12 @@ local pendingYaw = 0
 local recoverable = 0
 local lastKick = 0
 local shakeAmount = 0
+-- getting hit snaps the view away from the hit and springs it back
+local punch = Vector3.zero -- pitch, yaw, roll (radians)
+local punchVelocity = Vector3.zero
+local PUNCH_STIFFNESS = 180
+local PUNCH_DAMPING = 16
+local PUNCH_LIMIT = math.rad(8)
 local distance = 10
 local fov = Config.DEFAULT_FOV
 local lastFocus: Vector3? = nil
@@ -70,6 +76,41 @@ end
 
 function CameraController.shake(amount: number)
 	shakeAmount = math.max(shakeAmount, amount)
+end
+
+-- A hit from `fromPosition` (or nowhere in particular): hits from the front
+-- tip the view up, from the side turn and roll it away from the shooter.
+function CameraController.punch(fromPosition: Vector3?, amount: number)
+	local strength = math.clamp(amount / 40, 0.15, 1)
+	local travel = Vector3.new(0, 0, 1)
+	if fromPosition and lastFocus then
+		local d = camera.CFrame:VectorToObjectSpace(lastFocus - fromPosition)
+		local flat = Vector3.new(d.X, 0, d.Z)
+		if flat.Magnitude > 0.05 then
+			travel = flat.Unit
+		end
+	end
+	local side = (math.random() - 0.5) * 0.25
+	punchVelocity += Vector3.new(travel.Z * 1.1 + 0.25, -travel.X * 0.8 + side, -travel.X * 1.2 + side) * strength
+end
+
+local function stepPunch(dt: number)
+	local remaining = math.min(dt, 0.1)
+	while remaining > 0 do
+		local h = math.min(remaining, 1 / 120)
+		punchVelocity += (-punch * PUNCH_STIFFNESS - punchVelocity * PUNCH_DAMPING) * h
+		punch += punchVelocity * h
+		remaining -= h
+	end
+	punch = Vector3.new(
+		math.clamp(punch.X, -PUNCH_LIMIT, PUNCH_LIMIT),
+		math.clamp(punch.Y, -PUNCH_LIMIT, PUNCH_LIMIT),
+		math.clamp(punch.Z, -PUNCH_LIMIT, PUNCH_LIMIT)
+	)
+	if punch.Magnitude < 1e-4 and punchVelocity.Magnitude < 1e-3 then
+		punch = Vector3.zero
+		punchVelocity = Vector3.zero
+	end
 end
 
 function CameraController.faceDirection(dir: Vector3)
@@ -243,6 +284,10 @@ local function update(dt: number)
 			end
 		end
 		local cf = CFrame.new(pos) * rot
+		stepPunch(dt)
+		if punch ~= Vector3.zero then
+			cf *= CFrame.Angles(punch.X, punch.Y, punch.Z)
+		end
 		if shakeAmount > 0.0005 then
 			cf *= CFrame.Angles((math.random() - 0.5) * shakeAmount, (math.random() - 0.5) * shakeAmount, 0)
 			shakeAmount = math.max(0, shakeAmount - dt * 0.6)
@@ -265,6 +310,14 @@ end
 
 function CameraController.init()
 	RunService:BindToRenderStep("SkybreakCamera", Enum.RenderPriority.Camera.Value + 1, update)
+
+	State.DamageTaken:Connect(function(from: any, amount: any, source: any)
+		-- ring and bleed-out ticks don't come from anywhere
+		if source == "ring" or source == "bleedout" or type(amount) ~= "number" then
+			return
+		end
+		CameraController.punch(if typeof(from) == "Vector3" then from else nil, amount)
+	end)
 
 	State.player.CharacterAdded:Connect(function(character)
 		-- face the way the spawn points us once the server has placed us

@@ -15,6 +15,7 @@ local WeaponDefs = require(Shared.Defs.Weapons)
 local Rarity = require(Shared.Defs.Rarity)
 local State = require(script.Parent.State)
 local CameraController = require(script.Parent.CameraController)
+local BodyMotion = require(script.Parent.BodyMotion)
 local Sounds = require(script.Parent.Sounds)
 
 local Effects = {}
@@ -457,6 +458,12 @@ function Effects.init()
 		elseif kind == "deployBreak" then
 			if typeof(data.pos) == "Vector3" then
 				shards(data.pos)
+			end
+		elseif kind == "hurt" then
+			-- someone took a hit: their body flinches away from it
+			local c = asModel(data.char)
+			if c and typeof(data.dir) == "Vector3" and type(data.amount) == "number" then
+				BodyMotion.impulse(c, data.dir, data.amount, data.head == true)
 			end
 		elseif kind == "reload" then
 			-- lets you hear an enemy reloading nearby
