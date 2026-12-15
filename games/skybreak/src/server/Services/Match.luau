@@ -295,7 +295,8 @@ function Match.onCombatantDied(victim: Combatant, killer: Combatant?)
 	if victim.player and victim.player.Parent and victim.inMatch then
 		Match.send(victim.player, "YouDied", {
 			killer = if killer then killer.name else nil,
-			killerCharacter = if killer then killer.character else nil,
+			-- a body that is already gone would arrive as nil anyway
+			killerCharacter = if killer and killer.character and killer.character.Parent then killer.character else nil,
 		})
 	end
 	updateCounts()

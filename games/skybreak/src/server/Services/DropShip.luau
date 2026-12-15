@@ -178,7 +178,10 @@ end
 local function eject(c: Combatant, position: Vector3, leader: Combatant?, offset: Vector3, target: Vector3?)
 	aboard[c] = nil
 	if c.isBot then
-		S.Bots.dropMember(c, position, leader, offset, target)
+		-- building the bot's body yields (CreateHumanoidModelFromDescriptionAsync),
+		-- and eject runs inside the Heartbeat step: never yield there, or the next
+		-- Heartbeat re-enters step while this one is half done
+		task.spawn(S.Bots.dropMember, c, position, leader, offset, target)
 		return
 	end
 	local character = c.character
@@ -292,28 +295,31 @@ local function step()
 		return
 	end
 	local t = now()
+	-- take the due drops out first, then eject them
+	local due = {}
 	for i = #botDrops, 1, -1 do
-		local drop = botDrops[i]
-		if t >= drop.at then
-			table.remove(botDrops, i)
-			local position = DropShip.positionAt(t) - Vector3.new(0, 14, 0)
-			local leader: Combatant? = nil
-			local n = 0
-			for _, m in drop.squad.members do
-				if aboard[m] then
-					if not leader then
-						leader = m
-						eject(m, position, nil, Vector3.zero, drop.target)
-					else
-						n += 1
-						eject(m, position + Vector3.new(n * 5, 0, n * 3), leader, OFFSETS[n] or Vector3.zero, drop.target)
-					end
+		if t >= botDrops[i].at then
+			table.insert(due, table.remove(botDrops, i))
+		end
+	end
+	for _, drop in due do
+		local position = DropShip.positionAt(t) - Vector3.new(0, 14, 0)
+		local leader: Combatant? = nil
+		local n = 0
+		for _, m in drop.squad.members do
+			if aboard[m] then
+				if not leader then
+					leader = m
+					eject(m, position, nil, Vector3.zero, drop.target)
+				else
+					n += 1
+					eject(m, position + Vector3.new(n * 5, 0, n * 3), leader, OFFSETS[n] or Vector3.zero, drop.target)
 				end
 			end
-			local f = formations[drop.squad.id]
-			if f then
-				table.clear(f.members)
-			end
+		end
+		local f = formations[drop.squad.id]
+		if f then
+			table.clear(f.members)
 		end
 	end
 	if t >= ejectAt then
@@ -321,8 +327,14 @@ local function step()
 		for _, f in formations do
 			ejectFormation(f, position)
 		end
+		local rest = {}
 		for c in aboard do
-			eject(c, position, nil, Vector3.zero, if c.isBot then position else nil)
+			table.insert(rest, c)
+		end
+		for _, c in rest do
+			if aboard[c] then
+				eject(c, position, nil, Vector3.zero, if c.isBot then position else nil)
+			end
 		end
 	end
 	if t >= t0 + flightTime then
