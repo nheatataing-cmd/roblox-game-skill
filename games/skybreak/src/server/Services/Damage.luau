@@ -47,8 +47,8 @@ local function canHurt(attacker: Combatant?, victim: Combatant): boolean
 	if victim.isDummy then
 		return attacker ~= nil and attacker.player ~= nil
 	end
-	-- No fighting in the lobby, ever.
-	if not victim.inMatch then
+	-- No fighting in the lobby, ever, and none before or after the match.
+	if not victim.inMatch or S.Match.phase() ~= "Playing" then
 		return false
 	end
 	if attacker then

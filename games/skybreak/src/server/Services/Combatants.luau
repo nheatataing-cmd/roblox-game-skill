@@ -173,7 +173,13 @@ function Combatants.inMatch(): { Combatant }
 end
 
 function Combatants.isStanding(c: Combatant): boolean
-	return c.state == "Alive" and c.humanoid ~= nil and c.humanoid.Health > 0
+	local humanoid = c.humanoid
+	local character = c.character
+	return c.state == "Alive"
+		and humanoid ~= nil
+		and humanoid.Health > 0
+		and character ~= nil
+		and character.Parent ~= nil
 end
 
 function Combatants.isEnemy(a: Combatant, b: Combatant): boolean

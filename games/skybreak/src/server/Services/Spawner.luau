@@ -15,7 +15,11 @@ end
 
 local function onDied(c: Combatant)
 	if c.inMatch then
-		S.Knockdown.onHumanoidDied(c)
+		-- outside the fight (legend select, results) a death changes nothing;
+		-- the next phase respawns everyone anyway
+		if S.Match.phase() == "Playing" then
+			S.Knockdown.onHumanoidDied(c)
+		end
 	elseif not c.isBot and not c.isDummy then
 		S.Lobby.onLobbyDeath(c)
 	end
@@ -30,8 +34,14 @@ function Spawner.spawnPlayer(c: Combatant, cframe: CFrame, anchored: boolean?): 
 	-- Drop the old body first so its Died event can't fire into the new life.
 	Combatants.detachCharacter(c)
 	local ok, err = pcall(function()
-		player:LoadCharacter()
+		player:LoadCharacterAsync()
 	end)
+	if not ok and player.Parent then
+		-- older engines: fall back to the classic call
+		ok, err = pcall(function()
+			(player :: any):LoadCharacter()
+		end)
+	end
 	if not ok then
 		warn(`[Spawner] LoadCharacter failed for {player.Name}: {err}`)
 		return nil

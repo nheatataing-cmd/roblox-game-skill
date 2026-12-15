@@ -163,18 +163,18 @@ local function respawnPlayer(owner: Combatant, beaconPosition: Vector3)
 		if not bannerValid(owner) then
 			return
 		end
-		owner.state = "Alive"
 		owner.shield = 0
 		owner.armorRarity = 0
 		owner.downedAt = 0
 		owner.lastDamager = nil
 		local offset = Vector3.new(math.random(-8, 8), Config.RESPAWN_DROP_HEIGHT, math.random(-8, 8))
 		local character = S.Spawner.spawnPlayer(owner, CFrame.new(beaconPosition + offset))
-		if not character then
-			owner.state = "Dead"
-			Combatants.sync(owner)
+		-- only flip to Alive once the body exists, so nothing sees a living
+		-- combatant without a character in between
+		if not character or not bannerValid(owner) then
 			return
 		end
+		owner.state = "Alive"
 		S.Inventory.giveKit(owner, "respawn")
 		Combatants.sync(owner)
 		if owner.player then

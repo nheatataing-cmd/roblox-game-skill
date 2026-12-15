@@ -127,6 +127,26 @@ local function buildTool(def: WeaponDef, rarity: number): Tool
 	return tool
 end
 
+-- A static copy of a weapon for display (lobby racks).
+function Weapons.displayModel(weaponId: string, rarity: number): Model?
+	local def = WeaponDefs.get(weaponId)
+	if not def then
+		return nil
+	end
+	local tool = buildTool(def, rarity)
+	local model = Instance.new("Model")
+	model.Name = def.name
+	for _, child in tool:GetChildren() do
+		if child:IsA("BasePart") then
+			child.Anchored = true
+			child.Parent = model
+		end
+	end
+	tool:Destroy()
+	model.PrimaryPart = model:FindFirstChild("Handle") :: BasePart?
+	return model
+end
+
 -- Puts the equipped weapon in the character's hand (or nothing when downed).
 function Weapons.refreshHeld(c: Combatant)
 	local character = c.character

@@ -11,7 +11,6 @@ local Combatants = require(script.Parent.Combatants)
 local World = require(script.Parent.World)
 local Fx = require(script.Parent.Fx)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
-local Config = require(Shared.Config)
 local Net = require(Shared.Net)
 local Validate = require(Shared.Util.Validate)
 local RateLimiter = require(Shared.Util.RateLimiter)
@@ -250,19 +249,19 @@ end
 local tacticals: { [string]: (Combatant, Aim) -> boolean } = {}
 local ultimates: { [string]: (Combatant, Aim) -> boolean } = {}
 
-tacticals.arc_dash = function(c, _aim)
+tacticals.arc_dash = function(c: Combatant, _aim: Aim): boolean
 	tell(c, "arc_dash")
 	Fx.emit("ability", { kind = "arc_dash", char = c.character }, Combatants.position(c), 300)
 	return true
 end
 
-tacticals.jet_burst = function(c, _aim)
+tacticals.jet_burst = function(c: Combatant, _aim: Aim): boolean
 	tell(c, "jet_burst")
 	Fx.emit("ability", { kind = "jet_burst", char = c.character }, Combatants.position(c), 400)
 	return true
 end
 
-tacticals.sonar_pulse = function(c, aim)
+tacticals.sonar_pulse = function(c: Combatant, aim: Aim): boolean
 	local origin = Combatants.headPosition(c)
 	if not origin then
 		return false
@@ -295,7 +294,7 @@ tacticals.sonar_pulse = function(c, aim)
 	return true
 end
 
-tacticals.heal_drone = function(c, _aim)
+tacticals.heal_drone = function(c: Combatant, _aim: Aim): boolean
 	local root = c.root
 	if not root then
 		return false
@@ -316,7 +315,7 @@ tacticals.heal_drone = function(c, _aim)
 	return true
 end
 
-tacticals.barricade = function(c, _aim)
+tacticals.barricade = function(c: Combatant, _aim: Aim): boolean
 	local root = c.root
 	if not root then
 		return false
@@ -342,7 +341,7 @@ end
 --------------------------------------------------------------------------------
 -- Ultimates
 --------------------------------------------------------------------------------
-ultimates.storm_pylon = function(c, aim)
+ultimates.storm_pylon = function(c: Combatant, aim: Aim): boolean
 	local ground = aimedGround(c, aim, 30)
 	if not ground then
 		return false
@@ -363,7 +362,7 @@ ultimates.storm_pylon = function(c, aim)
 	return true
 end
 
-ultimates.deadeye = function(c, _aim)
+ultimates.deadeye = function(c: Combatant, _aim: Aim): boolean
 	local until_ = now() + 12
 	deadeye[c] = until_
 	c.speedMult = 1.15
@@ -373,7 +372,7 @@ ultimates.deadeye = function(c, _aim)
 	return true
 end
 
-ultimates.supply_drop = function(c, aim)
+ultimates.supply_drop = function(c: Combatant, aim: Aim): boolean
 	local ground = aimedGround(c, aim, 60)
 	if not ground then
 		return false
@@ -387,7 +386,7 @@ ultimates.supply_drop = function(c, aim)
 	return true
 end
 
-ultimates.aegis_dome = function(c, _aim)
+ultimates.aegis_dome = function(c: Combatant, _aim: Aim): boolean
 	local root = c.root
 	if not root then
 		return false
@@ -411,7 +410,7 @@ ultimates.aegis_dome = function(c, _aim)
 	return true
 end
 
-ultimates.launch_pad = function(c, _aim)
+ultimates.launch_pad = function(c: Combatant, _aim: Aim): boolean
 	local root = c.root
 	if not root then
 		return false
@@ -537,7 +536,7 @@ local function tickDeployable(d: Deployable, t: number)
 			if isFoe(d.owner, other) then
 				local pos = Combatants.position(other)
 				if pos and (pos - d.position).Magnitude <= d.radius then
-					local exclude = { d.model }
+					local exclude: { Instance } = { d.model }
 					if other.character then
 						table.insert(exclude, other.character)
 					end

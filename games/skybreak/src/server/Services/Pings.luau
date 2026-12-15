@@ -62,7 +62,13 @@ function Pings.init(services)
 		if not c or c.state == "Dead" then
 			return
 		end
-		local targetInstance = if typeof(target) == "Instance" and target:IsDescendantOf(workspace) then target else nil
+		local targetInstance: Instance? = nil
+		if typeof(target) == "Instance" then
+			local inst = target :: Instance
+			if inst:IsDescendantOf(workspace) then
+				targetInstance = inst
+			end
+		end
 		local label, anchor = labelFor(kind, targetInstance, c)
 		if kind == "enemy" and not anchor then
 			kind = "danger" -- pinged at nothing in particular

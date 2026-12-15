@@ -49,7 +49,7 @@ function Inventory.get(c: Combatant): Inv
 	if inv then
 		return inv
 	end
-	inv = {
+	local created: Inv = {
 		owner = c,
 		weapons = {},
 		equipped = 0,
@@ -61,8 +61,8 @@ function Inventory.get(c: Combatant): Inv
 		lastShot = {},
 		token = 0,
 	}
-	inventories[c] = inv
-	return inv
+	inventories[c] = created
+	return created
 end
 
 function Inventory.find(c: Combatant): Inv?
@@ -81,7 +81,9 @@ function Inventory.used(inv: Inv): number
 	return InventoryMath.slotsUsed(inv.items, Items.stackOf)
 end
 
-local function weaponSnapshot(slot: WeaponSlot?)
+type WeaponSnapshot = { id: string, rarity: number, mag: number, magSize: number }
+
+local function weaponSnapshot(slot: WeaponSlot?): WeaponSnapshot?
 	if not slot then
 		return nil
 	end
@@ -268,13 +270,14 @@ function Inventory.giveEntry(c: Combatant, entry: LootEntry): (number, { LootEnt
 		else
 			slot = if inv.equipped ~= 0 then inv.equipped else 1
 			local old = inv.weapons[slot]
-			table.insert(displaced, {
+			local swapped: LootEntry = {
 				kind = "weapon",
 				id = old.id,
 				rarity = old.rarity,
 				count = 1,
 				mag = old.mag,
-			})
+			}
+			table.insert(displaced, swapped)
 		end
 		inv.weapons[slot] = {
 			id = entry.id,
@@ -327,7 +330,8 @@ function Inventory.toEntries(c: Combatant): { LootEntry }
 	for slot = 1, 2 do
 		local w = inv.weapons[slot]
 		if w then
-			table.insert(list, { kind = "weapon", id = w.id, rarity = w.rarity, count = 1, mag = w.mag })
+			local entry: LootEntry = { kind = "weapon", id = w.id, rarity = w.rarity, count = 1, mag = w.mag }
+			table.insert(list, entry)
 		end
 	end
 	if c.armorRarity > 0 then
@@ -553,7 +557,7 @@ function Inventory.init(services)
 		end
 	end)
 
-	Net.func("GetSnapshot").OnServerInvoke = function(player)
+	Net.func("GetSnapshot").OnServerInvoke = function(player: Player): any
 		local c = Combatants.getByPlayer(player)
 		if not c then
 			return nil

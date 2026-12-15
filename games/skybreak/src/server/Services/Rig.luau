@@ -97,7 +97,13 @@ local function r15Rig(skin: Color3, outfit: Color3, pants: Color3): Model?
 		desc.TorsoColor = outfit
 		desc.LeftLegColor = pants
 		desc.RightLegColor = pants
-		return Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
+		local okAsync, model = pcall(function()
+			return Players:CreateHumanoidModelFromDescriptionAsync(desc, Enum.HumanoidRigType.R15)
+		end)
+		if okAsync then
+			return model
+		end
+		return (Players :: any):CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
 	end)
 	if ok and typeof(result) == "Instance" and result:IsA("Model") then
 		return result
@@ -139,13 +145,13 @@ end
 --------------------------------------------------------------------------------
 -- Animation driver
 --------------------------------------------------------------------------------
-export type Animator = {
+export type AnimDriver = {
 	tracks: { [string]: AnimationTrack },
 	current: string?,
 	connections: { RBXScriptConnection },
 }
 
-local function load(animator: Animator, humanoid: Humanoid, name: string, id: string, priority: Enum.AnimationPriority, looped: boolean)
+local function load(animator: AnimDriver, humanoid: Humanoid, name: string, id: string, priority: Enum.AnimationPriority, looped: boolean)
 	local engine = humanoid:FindFirstChildOfClass("Animator")
 	if not engine then
 		return
@@ -162,7 +168,7 @@ local function load(animator: Animator, humanoid: Humanoid, name: string, id: st
 	end
 end
 
-local function play(animator: Animator, name: string, speed: number?)
+local function play(animator: AnimDriver, name: string, speed: number?)
 	local track = animator.tracks[name]
 	if animator.current ~= name then
 		if animator.current then
@@ -182,12 +188,12 @@ local function play(animator: Animator, name: string, speed: number?)
 end
 
 -- Starts walk/idle/fall animations and the "holding a weapon" arm pose.
-function Rig.animate(model: Model): Animator?
+function Rig.animate(model: Model): AnimDriver?
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	if not humanoid or humanoid.RigType ~= Enum.HumanoidRigType.R15 then
 		return nil
 	end
-	local animator: Animator = { tracks = {}, current = nil, connections = {} }
+	local animator: AnimDriver = { tracks = {}, current = nil, connections = {} }
 	load(animator, humanoid, "idle", ANIMS.idle, Enum.AnimationPriority.Idle, true)
 	load(animator, humanoid, "walk", ANIMS.walk, Enum.AnimationPriority.Movement, true)
 	load(animator, humanoid, "run", ANIMS.run, Enum.AnimationPriority.Movement, true)
@@ -235,7 +241,7 @@ function Rig.animate(model: Model): Animator?
 	return animator
 end
 
-function Rig.stop(animator: Animator?)
+function Rig.stop(animator: AnimDriver?)
 	if not animator then
 		return
 	end
