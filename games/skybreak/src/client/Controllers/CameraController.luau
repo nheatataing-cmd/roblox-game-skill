@@ -113,6 +113,24 @@ local function stepPunch(dt: number)
 	end
 end
 
+-- Walls and scopes push the camera right up to the player's back. Fade the
+-- body out before a backpack fills the screen. Only this client sees it.
+local FADE_START = 3.6
+local FADE_END = 2.4
+local faded = 0
+
+local function fadeBody(character: Model?, cameraDistance: number)
+	local amount = math.clamp((FADE_START - cameraDistance) / (FADE_START - FADE_END), 0, 1)
+	if character and (amount > 0 or faded > 0) then
+		for _, d in character:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.LocalTransparencyModifier = amount
+			end
+		end
+	end
+	faded = amount
+end
+
 function CameraController.faceDirection(dir: Vector3)
 	local flat = Vector3.new(dir.X, 0, dir.Z)
 	if flat.Magnitude > 1e-3 then
@@ -293,6 +311,7 @@ local function update(dt: number)
 			shakeAmount = math.max(0, shakeAmount - dt * 0.6)
 		end
 		camera.CFrame = cf
+		fadeBody(character, if mode == "play" then (pos - focus).Magnitude else math.huge)
 	end
 
 	fov = lerp(fov, targetFov, math.min(1, dt * 12))

@@ -342,11 +342,80 @@ function Autopilot:pickLegend()
 	end
 end
 
+-- Changes legend at the lobby kiosk, once. The countdown is too short to walk
+-- there, so we get put in front of it; the rest goes through the real prompt
+-- and menu. Returns true while busy.
+function Autopilot:kiosk()
+	local step = self.kioskStep or "go"
+	if step == "done" then
+		return false
+	end
+	if step == "check" then
+		if Sched.now < self.kioskCheckAt then
+			return false
+		end
+		self.kioskStep = "done"
+		local character = self:character()
+		local got = character and character:GetAttribute("Legend")
+		if string.upper(tostring(got)) ~= self.kioskWant then
+			Report.add("suspicious", nil, `kiosk: clicked {self.kioskWant} but the character is {tostring(got)}`)
+		end
+		return false
+	end
+	if step == "go" and (Sched.now < 3 or self.next.closeTab) then
+		return false -- not while the inventory is open
+	end
+	self.kioskSince = self.kioskSince or Sched.now
+	if Sched.now > self.kioskSince + 5 then
+		self.kioskStep = "done"
+		Report.add("suspicious", nil, "kiosk: could not change legend (stuck at step " .. step .. ")")
+		return false
+	end
+	self:stop()
+	if step == "go" then
+		for prompt in self.E.prompts do
+			if not Proxy.destroyed[prompt] and prompt.Name == "ChooseLegend" then
+				local p = self.E.promptPosition(prompt)
+				Proxy.pivotTo(self:character(), CFrame.new(p.X, self:position().Y, p.Z + 6))
+				self.kioskPrompt = prompt
+				self.kioskStep = "press"
+				return true
+			end
+		end
+	elseif step == "press" then
+		if self.ctx.prompts.shown[self.kioskPrompt] then
+			self:press(K.E, 0.1)
+			self.kioskStep = "choose"
+		end
+	elseif step == "choose" then
+		local cards = self:buttons(function(b)
+			return labelText(b):find("CLICK TO SWITCH", 1, true) ~= nil
+		end)
+		if #cards > 0 then
+			local card = cards[math.random(1, #cards)]
+			local text = labelText(card)
+			for _, name in LEGENDS do
+				if text:find(name, 1, true) then
+					self.kioskWant = name
+				end
+			end
+			self:click(card)
+			Report.mark(`kiosk: switched to {self.kioskWant}`)
+			self.kioskStep = "check"
+			self.kioskCheckAt = Sched.now + 1.5
+		end
+	end
+	return true
+end
+
 function Autopilot:lobby()
 	self:setFiring(false)
 	self:setAds(false)
 	local pos = self:position()
 	if not pos then
+		return
+	end
+	if self:kiosk() then
 		return
 	end
 	-- try the UI once per lobby visit

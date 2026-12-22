@@ -28,11 +28,12 @@ local Engine = require("./Engine")
 local Report = require("./Report")
 local Autopilot = require("./Autopilot")
 local Puppet = require("./Puppet")
+local Bodies = require("./Bodies")
 
 local args = process.args
 local place = args[1]
 if not place or place:sub(1, 2) == "--" then
-	print("usage: lune run tests/sim/run.luau <place.rbxl> [--sourcemap f] [--defs f] [--seconds n] [--live] [--puppets n] [--seed n] [--echo]")
+	print("usage: lune run tests/sim/run.luau <place.rbxl> [--sourcemap f] [--defs f] [--seconds n] [--live] [--new-joints] [--puppets n] [--seed n] [--echo]")
 	process.exit(2)
 end
 
@@ -57,6 +58,8 @@ while i <= #args do
 		i += 1
 	elseif a == "--live" then
 		options.live = true
+	elseif a == "--new-joints" then
+		options.newJoints = true
 	elseif a == "--echo" then
 		Report.echo = true
 	elseif a == "--prints" then
@@ -98,7 +101,7 @@ Engine.boot({
 	place = place,
 	sourcemap = options.sourcemap,
 	apiDefinitions = options.defs,
-	config = { studio = not options.live, echoPrints = options.prints == true, traceRemotes = options.net },
+	config = { studio = not options.live, echoPrints = options.prints == true, traceRemotes = options.net, newJoints = options.newJoints == true },
 })
 
 -- let the server boot (and build the map if the place isn't baked)
@@ -127,6 +130,7 @@ pilot.trace = options.trace
 pilot.matches = options.matches or 1
 pilot.script = options.scenario
 local limit = options.seconds
+local steps = 0
 while Sched.now < limit do
 	local t0 = os.clock()
 	pilot:update()
@@ -142,6 +146,10 @@ while Sched.now < limit do
 	end
 	Engine.profile.autopilot = (Engine.profile.autopilot or 0) + os.clock() - t0
 	Engine.step(DT)
+	steps += 1
+	if steps % 2 == 0 then
+		Bodies.update(Engine.chars, Engine.syncWorn, player.Character)
+	end
 	if pilot.finished then
 		-- let the summary and saves settle
 		for _ = 1, 100 do
@@ -151,6 +159,7 @@ while Sched.now < limit do
 	end
 end
 
+Bodies.finish()
 Engine.shutdown(DT)
 
 Report.print()

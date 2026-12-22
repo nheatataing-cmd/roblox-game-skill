@@ -6,8 +6,10 @@ local RunService = game:GetService("RunService")
 
 local Combatants = require(script.Parent.Combatants)
 local World = require(script.Parent.World)
+local Outfit = require(script.Parent.Outfit)
 local Rig = require(script.Parent.Rig)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Config = require(Shared.Config)
 local Net = require(Shared.Net)
 local RateLimiter = require(Shared.Util.RateLimiter)
 local Legends = require(Shared.Defs.Legends)
@@ -78,9 +80,7 @@ local function buildDummy(d: Dummy)
 	local index = d.spot:GetAttribute("Index")
 	local model = Rig.build({
 		name = "Training Dummy",
-		outfit = Color3.fromRGB(215, 130, 55),
-		pants = Color3.fromRGB(55, 58, 66),
-		seed = if type(index) == "number" then index else 1,
+		look = { legend = "training", seed = if type(index) == "number" then index else 1 },
 	})
 	model:PivotTo(CFrame.lookAt(d.home, d.home + Vector3.new(0, 0, 1)))
 	model.Parent = World.botsFolder
@@ -266,6 +266,10 @@ function Lobby.init(services)
 		c.tacticalReadyAt = 0
 		c.ultCharge = 1
 		Combatants.sync(c)
+		local character = c.character
+		if character and Config.LEGEND_OUTFITS then
+			task.spawn(Outfit.change, character, Outfit.lookOf(c))
+		end
 		S.PlayerData.setFavoriteLegend(player, legendId)
 		local def = Legends.get(legendId)
 		if def then

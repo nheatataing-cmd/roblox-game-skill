@@ -105,6 +105,7 @@ local function fill(e)
 	setBounds(e, cf)
 	e.canQuery = real.CanQuery
 	e.canCollide = real.CanCollide
+	e.group = real.CollisionGroup
 	e.shape = shapeOf(real)
 	if e.shape == "wedge" then
 		e.planes = wedgePlanes(e.hx, e.hy, e.hz)
@@ -279,6 +280,17 @@ function World.moveTree(real)
 		if d:IsA("BasePart") then
 			refresh(d)
 		end
+	end
+end
+
+World.groupsCollide = function() -- set by the engine
+	return true
+end
+
+function World.onGroupChanged(real)
+	local e = staticOf[real] or dynamicOf[real]
+	if e then
+		e.group = real.CollisionGroup
 	end
 end
 
@@ -491,6 +503,10 @@ local function passes(e, params)
 		return false
 	end
 	if params.respectCanCollide and not e.canCollide then
+		return false
+	end
+	-- a ray belongs to a collision group too, and misses what it can't touch
+	if (e.group ~= "Default" or params.group) and not World.groupsCollide(params.group or "Default", e.group) then
 		return false
 	end
 	if params.context and params.context.kind == "server" and e.clientLocal then

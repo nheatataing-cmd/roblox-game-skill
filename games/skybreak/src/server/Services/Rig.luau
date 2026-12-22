@@ -2,11 +2,15 @@
 -- Builds NPC character models (bots and firing-range dummies) and drives
 -- their basic animations from the server.
 --
--- The rig comes from Players:CreateHumanoidModelFromDescription, the same R15
--- body players use. If that ever fails, a plain R6 rig is assembled from parts
--- so bots still work.
+-- The rig comes from Players:CreateHumanoidModelFromDescriptionAsync, the same
+-- R15 body players use, dressed by Outfit. Each legend's body is built once and
+-- cloned after that. If Roblox can't deliver the body package the default limbs
+-- are used, and if that fails too a plain R6 rig is assembled from parts, so
+-- bots always work.
 
 local Players = game:GetService("Players")
+
+local Outfit = require(script.Parent.Outfit)
 
 local Rig = {}
 
@@ -19,26 +23,15 @@ local ANIMS = {
 	hold = "rbxassetid://507768375",
 }
 
-local SKIN = {
-	Color3.fromRGB(255, 214, 170),
-	Color3.fromRGB(234, 184, 146),
-	Color3.fromRGB(198, 145, 101),
-	Color3.fromRGB(141, 85, 36),
-	Color3.fromRGB(96, 60, 38),
-}
-
 export type Options = {
 	name: string,
-	outfit: Color3?, -- torso and arm color
-	pants: Color3?,
-	seed: number?,
+	look: Outfit.Look,
 }
 
-local function part(model: Model, name: string, size: Vector3, color: Color3): Part
+local function part(model: Model, name: string, size: Vector3): Part
 	local p = Instance.new("Part")
 	p.Name = name
 	p.Size = size
-	p.Color = color
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	p.Parent = model
@@ -56,20 +49,20 @@ local function motor(name: string, p0: BasePart, p1: BasePart, c0: CFrame, c1: C
 end
 
 -- Classic R6 rig from parts. Only used when the R15 path fails.
-local function blockRig(skin: Color3, outfit: Color3, pants: Color3): Model
+local function blockRig(): Model
 	local model = Instance.new("Model")
-	local root = part(model, "HumanoidRootPart", Vector3.new(2, 2, 1), outfit)
+	local root = part(model, "HumanoidRootPart", Vector3.new(2, 2, 1))
 	root.Transparency = 1
-	local torso = part(model, "Torso", Vector3.new(2, 2, 1), outfit)
-	local head = part(model, "Head", Vector3.new(2, 1, 1), skin)
+	local torso = part(model, "Torso", Vector3.new(2, 2, 1))
+	local head = part(model, "Head", Vector3.new(2, 1, 1))
 	local mesh = Instance.new("SpecialMesh")
 	mesh.MeshType = Enum.MeshType.Head
 	mesh.Scale = Vector3.new(1.25, 1.25, 1.25)
 	mesh.Parent = head
-	local la = part(model, "Left Arm", Vector3.new(1, 2, 1), outfit)
-	local ra = part(model, "Right Arm", Vector3.new(1, 2, 1), outfit)
-	local ll = part(model, "Left Leg", Vector3.new(1, 2, 1), pants)
-	local rl = part(model, "Right Leg", Vector3.new(1, 2, 1), pants)
+	local la = part(model, "Left Arm", Vector3.new(1, 2, 1))
+	local ra = part(model, "Right Arm", Vector3.new(1, 2, 1))
+	local ll = part(model, "Left Leg", Vector3.new(1, 2, 1))
+	local rl = part(model, "Right Leg", Vector3.new(1, 2, 1))
 	local rootC = CFrame.Angles(-math.pi / 2, 0, math.pi)
 	motor("RootJoint", root, torso, rootC, rootC)
 	motor("Neck", torso, head, CFrame.new(0, 1, 0) * rootC, CFrame.new(0, -0.5, 0) * rootC)
@@ -88,49 +81,61 @@ local function blockRig(skin: Color3, outfit: Color3, pants: Color3): Model
 	return model
 end
 
-local function r15Rig(skin: Color3, outfit: Color3, pants: Color3): Model?
-	local ok, result = pcall(function()
-		local desc = Instance.new("HumanoidDescription")
-		desc.HeadColor = skin
-		desc.LeftArmColor = skin
-		desc.RightArmColor = skin
-		desc.TorsoColor = outfit
-		desc.LeftLegColor = pants
-		desc.RightLegColor = pants
-		local okAsync, model = pcall(function()
-			return Players:CreateHumanoidModelFromDescriptionAsync(desc, Enum.HumanoidRigType.R15)
+local function r15Rig(look: Outfit.Look): Model?
+	local problem: any = nil
+	for _, plain in { false, true } do
+		local ok, result = pcall(function()
+			return Players:CreateHumanoidModelFromDescriptionAsync(Outfit.description(look, plain), Enum.HumanoidRigType.R15)
 		end)
-		if okAsync then
-			return model
+		if ok and typeof(result) == "Instance" and result:IsA("Model") then
+			return result
 		end
-		return (Players :: any):CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
-	end)
-	if ok and typeof(result) == "Instance" and result:IsA("Model") then
-		return result
+		problem = result
 	end
-	warn("[Rig] R15 rig failed, using R6 fallback:", result)
+	warn("[Rig] R15 rig failed, using R6 fallback:", problem)
 	return nil
 end
 
-function Rig.build(options: Options): Model
-	local rand = Random.new(options.seed or math.random(1, 1e6))
-	local skin = SKIN[rand:NextInteger(1, #SKIN)]
-	local outfit = options.outfit or Color3.fromHSV(rand:NextNumber(), 0.35, 0.55)
-	local pants = options.pants or Color3.fromRGB(45, 48, 56)
+-- One undressed body per legend, cloned for every bot that plays it.
+local templates: { [string]: Model } = {}
 
-	local model = r15Rig(skin, outfit, pants) or blockRig(skin, outfit, pants)
-	model.Name = options.name
-	-- NPCs run no scripts; the server animates them.
-	for _, d in model:GetDescendants() do
-		if d:IsA("BaseScript") then
-			d:Destroy()
+local function bodyFor(look: Outfit.Look): Model
+	local template = templates[look.legend]
+	if not template then
+		local built = r15Rig(look)
+		if not built then
+			-- not kept: the next bot gets another try at a proper body
+			return blockRig()
+		end
+		-- NPCs run no scripts; the server animates them.
+		for _, d in built:GetDescendants() do
+			if d:IsA("BaseScript") then
+				d:Destroy()
+			end
+		end
+		template = built
+		templates[look.legend] = built
+	end
+	return template:Clone()
+end
+
+-- Fetches the bodies ahead of time so the first drop doesn't wait for them.
+function Rig.preload(legends: { string })
+	for _, legend in legends do
+		if not templates[legend] then
+			bodyFor({ legend = legend }):Destroy()
 		end
 	end
+end
+
+function Rig.build(options: Options): Model
+	local model = bodyFor(options.look)
+	model.Name = options.name
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	humanoid.DisplayName = options.name
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-	humanoid.BreakJointsOnDeath = true
+	humanoid.BreakJointsOnDeath = false
 	if not humanoid:FindFirstChildOfClass("Animator") then
 		Instance.new("Animator").Parent = humanoid
 	end
@@ -139,6 +144,7 @@ function Rig.build(options: Options): Model
 			d.CanTouch = d.Name == "HumanoidRootPart"
 		end
 	end
+	Outfit.dress(model, options.look)
 	return model
 end
 

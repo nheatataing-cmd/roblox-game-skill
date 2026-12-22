@@ -3,7 +3,9 @@
 -- routes character deaths to the lobby or the match.
 
 local Combatants = require(script.Parent.Combatants)
+local Outfit = require(script.Parent.Outfit)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Config = require(Shared.Config)
 local Net = require(Shared.Net)
 local RateLimiter = require(Shared.Util.RateLimiter)
 
@@ -47,6 +49,38 @@ local function onDied(c: Combatant)
 	end
 end
 
+-- Loads the legend's body, or the player's own avatar. Yields.
+local function loadBody(player: Player, look: Outfit.Look?): boolean
+	local attempts: { () -> () } = {}
+	if look then
+		for _, plain in { false, true } do
+			table.insert(attempts, function()
+				player:LoadCharacterWithHumanoidDescriptionAsync(Outfit.description(look, plain))
+			end)
+		end
+	end
+	table.insert(attempts, function()
+		player:LoadCharacterAsync()
+	end)
+	table.insert(attempts, function()
+		-- older engines: fall back to the classic call
+		(player :: any):LoadCharacter()
+	end)
+	local problem: any = nil
+	for _, attempt in attempts do
+		if not player.Parent then
+			return false
+		end
+		local ok, err = pcall(attempt)
+		if ok then
+			return true
+		end
+		problem = problem or err
+	end
+	warn(`[Spawner] LoadCharacter failed for {player.Name}: {problem}`)
+	return false
+end
+
 -- Loads a fresh character for the player and places it. Yields.
 function Spawner.spawnPlayer(c: Combatant, cframe: CFrame, anchored: boolean?): Model?
 	local player = c.player
@@ -55,22 +89,16 @@ function Spawner.spawnPlayer(c: Combatant, cframe: CFrame, anchored: boolean?): 
 	end
 	-- Drop the old body first so its Died event can't fire into the new life.
 	Combatants.detachCharacter(c)
-	local ok, err = pcall(function()
-		player:LoadCharacterAsync()
-	end)
-	if not ok and player.Parent then
-		-- older engines: fall back to the classic call
-		ok, err = pcall(function()
-			(player :: any):LoadCharacter()
-		end)
-	end
-	if not ok then
-		warn(`[Spawner] LoadCharacter failed for {player.Name}: {err}`)
+	local look = if Config.LEGEND_OUTFITS then Outfit.lookOf(c) else nil
+	if not loadBody(player, look) then
 		return nil
 	end
 	local character = player.Character
 	if not character or not player.Parent then
 		return nil
+	end
+	if look then
+		Outfit.dress(character, look)
 	end
 	character:PivotTo(cframe)
 	local root = character:FindFirstChild("HumanoidRootPart")
@@ -85,6 +113,14 @@ function Spawner.spawnPlayer(c: Combatant, cframe: CFrame, anchored: boolean?): 
 	end
 	character:SetAttribute("Move", "stand")
 	Combatants.attachCharacter(c, character, onDied)
+	if look then
+		-- limbs can still be swapped while the body package loads in
+		table.insert(c.characterConnections, player.CharacterAppearanceLoaded:Connect(function(loaded)
+			if loaded == character and character.Parent then
+				Outfit.dress(character, look)
+			end
+		end))
+	end
 	return character
 end
 

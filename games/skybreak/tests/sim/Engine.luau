@@ -38,6 +38,7 @@ Engine.config = {
 	datastores = "ok", -- "ok" or "fail" (Studio without API access)
 	creatorId = 0,
 	echoPrints = false,
+	newJoints = false, -- StarterPlayer.AvatarJointUpgrade: R15 rigs use AnimationConstraint
 }
 
 local gameReal, workspaceReal, playersReal, runServiceReal, uisReal, ppsReal
@@ -330,6 +331,9 @@ local function worldParams(params)
 		out.set = set
 	end
 	out.respectCanCollide = data.RespectCanCollide == true
+	if data.CollisionGroup ~= "Default" then
+		out.group = data.CollisionGroup
+	end
 	return out
 end
 
@@ -1052,6 +1056,52 @@ local function checkVector(v, what)
 		error(`Unable to cast {Proxy.typeof(v)} to Vector3 ({what})`, 3)
 	end
 end
+
+--------------------------------------------------------------------------------
+-- Collision groups
+--------------------------------------------------------------------------------
+local groups = { Default = true }
+local apart = {} -- "a|b" and "b|a" -> true for groups that pass through each other
+
+function World.groupsCollide(a, b)
+	return not apart[a .. "|" .. b]
+end
+
+local function checkGroups(...)
+	for _, name in { ... } do
+		if not groups[name] then
+			error(`Collision group "{tostring(name)}" is not registered`, 3)
+		end
+	end
+end
+
+Proxy.methods("PhysicsService", {
+	RegisterCollisionGroup = function(_, name)
+		if type(name) ~= "string" or name == "" or #name > 100 then
+			error("Collision group names are strings of 1 to 100 characters", 2)
+		end
+		if groups[name] then
+			error(`Collision group "{name}" already exists`, 2)
+		end
+		groups[name] = true
+	end,
+	IsCollisionGroupRegistered = function(_, name)
+		return groups[name] == true
+	end,
+	CollisionGroupSetCollidable = function(_, a, b, collide)
+		checkGroups(a, b)
+		local off = if collide then nil else true
+		apart[a .. "|" .. b] = off
+		apart[b .. "|" .. a] = off
+	end,
+	CollisionGroupsAreCollidable = function(_, a, b)
+		checkGroups(a, b)
+		return World.groupsCollide(a, b)
+	end,
+	GetMaxCollisionGroups = function()
+		return 32
+	end,
+})
 
 Proxy.methods("Workspace", {
 	Raycast = function(_, origin, direction, params)
@@ -2433,8 +2483,16 @@ Proxy.methods("Humanoid", {
 	AddAccessory = function() end,
 	RemoveAccessories = function() end,
 	BuildRigFromAttachments = function() end,
-	ApplyDescription = function() end,
-	ApplyDescriptionAsync = function() end,
+	ApplyDescription = function(self, desc)
+		if not (Proxy.isProxy(desc) and unwrap(desc):IsA("HumanoidDescription")) then
+			error("ApplyDescription expects a HumanoidDescription", 2)
+		end
+		Engine.applyDescription(unwrap(self), unwrap(desc))
+	end,
+	ApplyDescriptionAsync = function(self, desc)
+		Sched.task.wait()
+		return self:ApplyDescription(desc)
+	end,
 	GetAppliedDescription = function()
 		return Proxy.new("HumanoidDescription")
 	end,
@@ -2573,6 +2631,49 @@ local function newReal(cls)
 	return r
 end
 
+-- A rough version of Roblox's body scaling: longer, thinner limbs as
+-- BodyTypeScale goes up. Enough to notice code that assumes one body size.
+local function bodyBuild(desc)
+	local function read(prop, default)
+		if desc then
+			local v, ok = Proxy.get(desc, prop)
+			if ok and type(v) == "number" then
+				return v
+			end
+		end
+		return default
+	end
+	local function mix(a, b, t)
+		return a + (b - a) * t
+	end
+	local slender = math.clamp(read("BodyTypeScale", 0.3), 0, 1)
+	local narrow = math.clamp(read("ProportionScale", 1), 0, 1)
+	local height, width = read("HeightScale", 1), read("WidthScale", 1)
+	local b = {
+		torso = height * mix(1, 1.15, slender),
+		leg = height * mix(1, 1.35, slender),
+		arm = height * mix(1, 1.2, slender),
+		head = read("HeadScale", 1) * mix(1, 0.95, slender),
+		torsoWidth = width * mix(1, 0.85, slender) * (1 - 0.1 * slender * narrow),
+		limbWidth = width * mix(1, 0.8, slender),
+		depth = read("DepthScale", 1) * mix(1, 0.9, slender),
+	}
+	function b.place(kind, size, offset)
+		if kind == "head" then
+			return size * b.head, Vector3.new(0, b.torso + size.Y * b.head / 2, 0)
+		elseif kind == "torso" then
+			return Vector3.new(size.X * b.torsoWidth, size.Y * b.torso, size.Z * b.depth), offset * b.torso
+		elseif kind == "leftArm" or kind == "rightArm" then
+			local side = math.sign(offset.X)
+			return Vector3.new(size.X * b.limbWidth, size.Y * b.arm, size.Z * b.depth),
+				Vector3.new(side * (b.torsoWidth + b.limbWidth / 2), b.torso - (1 - offset.Y) * b.arm, 0)
+		end
+		return Vector3.new(size.X * b.limbWidth, size.Y * b.leg, size.Z * b.depth),
+			Vector3.new(offset.X * b.torsoWidth, -b.torso + (offset.Y + 1) * b.leg, 0)
+	end
+	return b
+end
+
 function Engine.buildRig(desc)
 	local colors = {
 		head = Color3.fromRGB(234, 184, 146),
@@ -2596,12 +2697,13 @@ function Engine.buildRig(desc)
 		read("LeftLegColor", "leftLeg")
 		read("RightLegColor", "rightLeg")
 	end
+	local build = bodyBuild(desc)
 	local model = newReal("Model")
 	model.Name = "Rig"
 	local parts = {}
 	local root = newReal("Part")
 	root.Name = "HumanoidRootPart"
-	root.Size = Vector3.new(2, 2, 1)
+	root.Size = Vector3.new(2 * build.torsoWidth, 2 * build.torso, build.depth)
 	root.Transparency = 1
 	root.CFrame = CFrame.new()
 	root.Parent = model
@@ -2609,8 +2711,9 @@ function Engine.buildRig(desc)
 	for _, spec in R15 do
 		local p = newReal("MeshPart")
 		p.Name = spec[1]
-		p.Size = spec[2]
-		p.CFrame = CFrame.new(spec[3])
+		local size, offset = build.place(spec[4], spec[2], spec[3])
+		p.Size = size
+		p.CFrame = CFrame.new(offset)
 		p.Color = colors[spec[4]]
 		p.Parent = model
 		parts[spec[1]] = p
@@ -2620,6 +2723,32 @@ function Engine.buildRig(desc)
 		local part0 = parts[spec[5]]
 		local mid = (part0.CFrame.Position + part1.CFrame.Position) / 2
 		local joint = CFrame.new(mid)
+		if Engine.config.newJoints then
+			local function rigAttachment(part)
+				local a = newReal("Attachment")
+				a.Name = spec[6] .. "RigAttachment"
+				a.CFrame = part.CFrame:Inverse() * joint
+				a.Parent = part
+				return a
+			end
+			local a0, a1 = rigAttachment(part0), rigAttachment(part1)
+			local c = newReal("AnimationConstraint")
+			c.Name = spec[6]
+			c.Attachment0 = a0
+			c.Attachment1 = a1
+			c.IsKinematic = true
+			c.Parent = part1
+			if spec[6] ~= "Root" then
+				local socket = newReal("BallSocketConstraint")
+				socket.Name = spec[6] .. "BallSocket"
+				socket.Attachment0 = a0
+				socket.Attachment1 = a1
+				socket.LimitsEnabled = true
+				socket.TwistLimitsEnabled = true
+				socket.Parent = part1
+			end
+			continue
+		end
 		local m = newReal("Motor6D")
 		m.Name = spec[6]
 		m.Part0 = part0
@@ -2642,8 +2771,13 @@ function Engine.buildRig(desc)
 	rootAttachment.Parent = root
 	local humanoid = newReal("Humanoid")
 	humanoid.RigType = Enum.HumanoidRigType.R15
-	humanoid.HipHeight = 2
+	humanoid.HipHeight = 2 * build.leg
 	humanoid.Parent = model
+	-- what a fresh avatar always comes with
+	local face = newReal("Decal")
+	face.Name = "face"
+	face.Parent = parts.Head
+	newReal("BodyColors").Parent = model
 	newReal("Animator").Parent = humanoid
 	model.PrimaryPart = root
 	return model
@@ -2711,7 +2845,68 @@ Proxy.define("Players", "LocalPlayer", {
 	end,
 })
 
-function Engine.loadCharacter(playerReal)
+-- AnimationConstraint keeps Motor6D's wiring as read-only aliases.
+for alias, side in { C0 = "Attachment0", C1 = "Attachment1", Part0 = "Attachment0", Part1 = "Attachment1" } do
+	Proxy.define("AnimationConstraint", alias, {
+		get = function(_, real)
+			local a = real[side]
+			if alias == "C0" or alias == "C1" then
+				return if a then a.CFrame else CFrame.identity
+			end
+			return if a and a.Parent then wrap(a.Parent) else nil
+		end,
+		set = function()
+			error(`Unable to assign property {alias}. Property is read only`, 3)
+		end,
+	})
+end
+
+local function checkDescription(desc, method)
+	if not (Proxy.isProxy(desc) and unwrap(desc):IsA("HumanoidDescription")) then
+		error(`{method} expects a HumanoidDescription`, 3)
+	end
+	return unwrap(desc)
+end
+
+-- Same Humanoid and root part, new limbs: that is what changes on a living
+-- character when a description with another body is applied.
+function Engine.applyDescription(hum, desc)
+	local model = hum.Parent
+	local root = model and model:FindFirstChild("HumanoidRootPart")
+	if not root or not model:IsDescendantOf(gameReal) then
+		error("Humanoid::ApplyDescription() DataModel was not available", 3)
+	end
+	local fresh = Engine.buildRig(desc)
+	local freshRoot = fresh.HumanoidRootPart
+	Proxy.pivotTo(fresh, root.CFrame)
+	root.Size = freshRoot.Size
+	hum.HipHeight = fresh:FindFirstChildOfClass("Humanoid").HipHeight
+	for _, a in freshRoot:GetChildren() do
+		local old = root:FindFirstChild(a.Name)
+		if old then
+			Proxy.destroy(old)
+		end
+		Proxy.setParent(a, root)
+	end
+	for _, spec in R15 do
+		local old = model:FindFirstChild(spec[1])
+		if old then
+			Proxy.destroy(old)
+		end
+		Proxy.setParent(fresh[spec[1]], model)
+	end
+	local rootJoint = model.LowerTorso:FindFirstChild("Root")
+	if rootJoint and rootJoint:IsA("Motor6D") then
+		rootJoint.Part0 = root
+	end
+	Proxy.destroy(fresh)
+	local rec = chars[model]
+	if rec then
+		rec.dirty = true
+	end
+end
+
+function Engine.loadCharacter(playerReal, desc)
 	if not isServer(Sched.context) then
 		error("LoadCharacter can only be called by the backend server", 3)
 	end
@@ -2723,7 +2918,7 @@ function Engine.loadCharacter(playerReal)
 		Proxy.fire(playerReal, "CharacterRemoving", wrap(old))
 		Proxy.destroy(old)
 	end
-	local model = Engine.buildRig(nil)
+	local model = Engine.buildRig(desc)
 	model.Name = playerReal.Name
 	local hum = model:FindFirstChildOfClass("Humanoid")
 	local sp = gameReal:GetService("StarterPlayer")
@@ -2758,6 +2953,12 @@ Proxy.methods("Player", {
 	end,
 	LoadCharacterAsync = function(self)
 		Engine.loadCharacter(unwrap(self))
+	end,
+	LoadCharacterWithHumanoidDescription = function(self, desc)
+		Engine.loadCharacter(unwrap(self), checkDescription(desc, "LoadCharacterWithHumanoidDescription"))
+	end,
+	LoadCharacterWithHumanoidDescriptionAsync = function(self, desc)
+		Engine.loadCharacter(unwrap(self), checkDescription(desc, "LoadCharacterWithHumanoidDescriptionAsync"))
 	end,
 	Kick = function(self, message)
 		local real = unwrap(self)
@@ -2815,6 +3016,12 @@ local function rebuildLimbs(rec)
 	local hand = rec.model:FindFirstChild("RightHand") or rec.model:FindFirstChild("Right Arm")
 	for _, d in rec.model:GetDescendants() do
 		if d:IsA("BasePart") and d ~= rec.root and not d:FindFirstAncestorOfClass("Tool") then
+			if not d.CanQuery and not d.CanCollide then
+				-- worn gear: nothing can hit it, so it isn't moved every step.
+				-- Its place on the body is noted once, while it is still right.
+				rec.worn[d] = rec.worn[d] or rootInv * d.CFrame
+				continue
+			end
 			local off = rootInv * d.CFrame
 			table.insert(rec.limbs, { part = d, offset = off })
 			if d == hand then
@@ -2857,6 +3064,25 @@ local function syncLimbs(rec)
 	end
 end
 
+-- Puts worn gear where it belongs, for whoever wants to look at it.
+function Engine.syncWorn(model)
+	local rec = chars[model]
+	if rec then
+		if rec.dirty then
+			rec.dirty = false
+			rebuildLimbs(rec)
+		end
+		syncLimbs(rec)
+		for part, offset in rec.worn do
+			if Proxy.destroyed[part] then
+				rec.worn[part] = nil
+			else
+				part.CFrame = rec.root.CFrame * offset
+			end
+		end
+	end
+end
+
 function Engine.track(model)
 	if chars[model] then
 		return
@@ -2866,7 +3092,7 @@ function Engine.track(model)
 	if not hum or not root or not root:IsA("BasePart") then
 		return
 	end
-	local rec = { model = model, hum = hum, root = root, dirty = true }
+	local rec = { model = model, hum = hum, root = root, dirty = true, worn = {} }
 	rec.params = { set = { [model] = true }, include = false, respectCanCollide = true, context = ownerContext(model) }
 	chars[model] = rec
 end
@@ -3207,6 +3433,12 @@ local function installHooks()
 	Proxy.onSet = function(real, key)
 		if GEOMETRY[key] and Proxy.isA(real, "BasePart") then
 			World.onChanged(real, key)
+		elseif key == "CollisionGroup" and Proxy.isA(real, "BasePart") then
+			-- a typo here would silently act like the Default group
+			if not groups[real.CollisionGroup] then
+				Report.add("suspicious", Sched.context, `part put in collision group "{real.CollisionGroup}", which is not registered`, debug.traceback())
+			end
+			World.onGroupChanged(real)
 		end
 	end
 	Proxy.onParentChanged = function(real, old, new)
@@ -3546,7 +3778,7 @@ function Engine.boot(options)
 	runServiceReal = gameReal:GetService("RunService")
 	uisReal = gameReal:GetService("UserInputService")
 	ppsReal = gameReal:GetService("ProximityPromptService")
-	for _, name in { "ReplicatedStorage", "ServerScriptService", "ServerStorage", "StarterPlayer", "StarterGui", "Lighting", "SoundService", "TweenService", "CollectionService", "Debris", "DataStoreService", "PathfindingService", "HttpService", "TextService" } do
+	for _, name in { "ReplicatedStorage", "ServerScriptService", "ServerStorage", "StarterPlayer", "StarterGui", "Lighting", "SoundService", "TweenService", "CollectionService", "Debris", "DataStoreService", "PathfindingService", "HttpService", "TextService", "PhysicsService" } do
 		pcall(function()
 			gameReal:GetService(name)
 		end)

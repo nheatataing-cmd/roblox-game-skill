@@ -34,6 +34,9 @@ local Config = {
 	END_SCREEN_TIME = 12,
 	MAX_MATCH_SECONDS = 15 * 60, -- hard stop in case something gets stuck
 
+	-- Players wear their legend's body and gear. false = their own avatars.
+	LEGEND_OUTFITS = true,
+
 	-- Bots fill empty squads so the game is playable with few players.
 	BOTS_ENABLED = true,
 	BOT_TARGET_SQUADS = if IS_STUDIO then 4 else 6, -- humans + bots
@@ -56,7 +59,7 @@ local Config = {
 	BANNER_SECONDS = 90,
 	RESPAWN_DELAY = 4,
 	RESPAWN_DROP_HEIGHT = 240,
-	CORPSE_SECONDS = 4,
+	CORPSE_SECONDS = 8,
 	ASSIST_WINDOW = 10,
 
 	--------------------------------------------------------------------------

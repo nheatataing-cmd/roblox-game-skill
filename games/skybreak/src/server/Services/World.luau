@@ -3,6 +3,7 @@
 -- map) and indexes the interactive pieces other services need.
 
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 
@@ -123,6 +124,13 @@ function World.groundAt(x: number, z: number, fromY: number?): Vector3?
 	if barriers then
 		table.insert(exclude, barriers)
 	end
+	-- players' bodies live straight in the workspace, not under World.dynamic:
+	-- without this a dead player's box lands on their own head
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(exclude, player.Character)
+		end
+	end
 	params.FilterDescendantsInstances = exclude
 	local origin = Vector3.new(x, fromY or 600, z)
 	local result = workspace:Raycast(origin, Vector3.new(0, -((fromY or 600) + 50), 0), params)
@@ -163,7 +171,7 @@ function World.losParams(extraExclude: { Instance }?): RaycastParams
 	if lobbyBarriers then
 		table.insert(exclude, lobbyBarriers)
 	end
-	for _, player in game:GetService("Players"):GetPlayers() do
+	for _, player in Players:GetPlayers() do
 		if player.Character then
 			table.insert(exclude, player.Character)
 		end

@@ -13,6 +13,7 @@ local World = require(Services:WaitForChild("World")) :: any
 World.init()
 
 local ORDER = {
+	"Ragdoll",
 	"Combatants",
 	"Squads",
 	"Fx",

@@ -12,6 +12,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Legends = require(Shared.Defs.Legends)
+local Joints = require(Shared.Util.Joints)
+local PoseOffsets = require(Shared.Util.Pose)
 local BodyMotion = require(script.Parent.BodyMotion)
 local State = require(script.Parent.State)
 local Theme = require(script.Parent.Parent.UI.Theme)
@@ -164,78 +166,74 @@ end
 -- A joint we write on top of the animation. `written` remembers our last
 -- value: if the animation didn't overwrite it since, we start again from
 -- `base` instead of stacking offsets frame after frame.
-type JointWriter = { joint: Motor6D, base: CFrame, written: CFrame? }
-type Pose = { joint: Motor6D, current: CFrame, base: CFrame, written: CFrame?, waist: JointWriter?, neck: JointWriter? }
+type JointWriter = { joint: Joints.Joint, base: CFrame, written: CFrame? }
+type Pose = { root: JointWriter, current: CFrame, waist: JointWriter?, neck: JointWriter? }
 local poses: { [Model]: Pose } = {}
 
-local function findJoint(model: Model, partName: string, jointName: string): Motor6D?
-	local p = model:FindFirstChild(partName)
-	local j = if p then p:FindFirstChild(jointName) else nil
-	return if j and j:IsA("Motor6D") then j else nil
+local function writer(joint: Joints.Joint?): JointWriter?
+	return if joint then { joint = joint, base = CFrame.identity, written = nil } else nil
 end
 
-local function writer(joint: Motor6D?): JointWriter?
-	if not joint then
-		return nil
-	end
-	return { joint = joint, base = CFrame.identity, written = nil }
-end
-
--- Applies a rotation in the joint's own frame (rotation part of C0).
-local function applyJoint(w: JointWriter, offset: CFrame?)
-	if not w.joint.Parent then
-		return
-	end
-	local base = w.joint.Transform
-	if w.written and base == w.written then
+-- Adds `offset`, given in `frame` (a frame of the part the joint hangs from),
+-- on top of whatever the animation just wrote. nil = back to the animation.
+local function applyJoint(w: JointWriter, offset: CFrame?, frame: CFrame)
+	local joint = w.joint
+	local base = joint.Transform
+	local written = w.written
+	if written and written:FuzzyEq(base, 1e-4) then
 		base = w.base
 	end
 	w.base = base
-	if not offset then
-		if w.written then
-			w.joint.Transform = base
-			w.written = nil
-		end
-		return
+	if offset then
+		local final = frame:Inverse() * offset * frame * base
+		joint.Transform = final
+		w.written = final
+	elseif written then
+		joint.Transform = base
+		w.written = nil
 	end
-	local r = w.joint.C0.Rotation
-	local final = r:Inverse() * offset * r * base
-	w.joint.Transform = final
-	w.written = final
 end
 
-local function rootJoint(model: Model): Motor6D?
-	local lower = model:FindFirstChild("LowerTorso")
-	local j = if lower then lower:FindFirstChild("Root") else nil
-	if j and j:IsA("Motor6D") then
-		return j
+local function newPose(model: Model): Pose?
+	local root = writer(Joints.find(model, "LowerTorso", "Root") or Joints.find(model, "HumanoidRootPart", "RootJoint"))
+	if not root then
+		return nil
 	end
-	local root = model:FindFirstChild("HumanoidRootPart")
-	j = if root then root:FindFirstChild("RootJoint") else nil
-	if j and j:IsA("Motor6D") then
-		return j
-	end
-	return nil
+	return {
+		root = root,
+		current = CFrame.identity,
+		waist = writer(Joints.find(model, "UpperTorso", "Waist")),
+		neck = writer(Joints.find(model, "Head", "Neck") or Joints.find(model, "Torso", "Neck")),
+	}
 end
 
--- Offset to apply in the root part's own space.
-local function targetPose(model: Model): CFrame
+-- Changing legends in the lobby swaps limbs, and their joints with them.
+local function isStale(p: Pose): boolean
+	local waist, neck = p.waist, p.neck
+	return not p.root.joint.Parent or (waist ~= nil and not waist.joint.Parent) or (neck ~= nil and not neck.joint.Parent)
+end
+
+local function applyPose(p: Pose, body: CFrame?, waistHit: CFrame?, neckHit: CFrame?)
+	-- the whole body moves around the root part's center...
+	applyJoint(p.root, body, Joints.c0(p.root.joint))
+	-- ...the waist and neck only turn where they are
+	local waist, neck = p.waist, p.neck
+	if waist then
+		applyJoint(waist, waistHit, Joints.c0(waist.joint).Rotation)
+	end
+	if neck then
+		applyJoint(neck, neckHit, Joints.c0(neck.joint).Rotation)
+	end
+end
+
+local function targetPose(model: Model, current: CFrame): CFrame
 	local hum = model:FindFirstChildOfClass("Humanoid")
 	if hum and hum.Health <= 0 then
-		return CFrame.new()
-	end
-	if model:GetAttribute("Downed") == true then
-		return CFrame.new(0, -2.3, 0) * CFrame.Angles(math.rad(-78), 0, 0)
+		-- the server's ragdoll takes over from the pose they died in
+		return current
 	end
 	local move = if model == State.character() then State.moveMode else model:GetAttribute("Move")
-	if move == "crouch" then
-		return CFrame.new(0, -1.1, 0) * CFrame.Angles(math.rad(-14), 0, 0)
-	elseif move == "slide" then
-		return CFrame.new(0, -1.6, 0) * CFrame.Angles(math.rad(32), 0, 0)
-	elseif move == "skydive" then
-		return CFrame.Angles(math.rad(-72), 0, 0)
-	end
-	return CFrame.new()
+	return PoseOffsets.offset(model:GetAttribute("Downed") == true, move)
 end
 
 local function updatePoses(dt: number)
@@ -243,65 +241,37 @@ local function updatePoses(dt: number)
 	local k = math.min(1, dt * 12)
 	for _, model in State.characters() do
 		seen[model] = true
-		local pose = poses[model]
-		if not pose then
-			local joint = rootJoint(model)
-			if not joint then
+		local p = poses[model]
+		if p and isStale(p) then
+			poses[model] = nil
+			p = nil :: any
+		end
+		if not p then
+			local created = newPose(model)
+			if not created then
 				continue
 			end
-			local created: Pose = {
-				joint = joint,
-				current = CFrame.new(),
-				base = CFrame.new(),
-				written = nil,
-				waist = writer(findJoint(model, "UpperTorso", "Waist")),
-				neck = writer(findJoint(model, "Head", "Neck") or findJoint(model, "Torso", "Neck")),
-			}
-			pose = created
+			p = created
 			poses[model] = created
 		end
-		local p = pose :: Pose
-		if not p.joint.Parent then
-			poses[model] = nil
+		if model:GetAttribute("Ragdoll") == true then
+			-- a dead body belongs to the physics now
+			BodyMotion.forget(model)
+			p.current = CFrame.identity
+			applyPose(p, nil, nil, nil)
 			continue
 		end
-		local target = targetPose(model)
-		p.current = p.current:Lerp(target, k)
+		p.current = p.current:Lerp(targetPose(model, p.current), k)
 		if p.current:FuzzyEq(CFrame.identity, 1e-3) then
 			p.current = CFrame.identity
 		end
 		-- hit reactions ride on top of the pose
 		local rootHit, waistHit, neckHit = BodyMotion.offsets(model, dt)
-		local offset: CFrame? = if p.current == CFrame.identity then nil else p.current
+		local body: CFrame? = if p.current == CFrame.identity then nil else p.current
 		if rootHit then
-			offset = if offset then offset * rootHit else rootHit
+			body = if body then body * rootHit else rootHit
 		end
-		-- If no animation rewrote the joint since our last write, start from
-		-- the pose we saw before writing, or the offset would pile up.
-		local base = p.joint.Transform
-		local written = p.written
-		if written and base == written then
-			base = p.base
-		end
-		p.base = base
-		if not offset then
-			if written then
-				p.joint.Transform = base
-				p.written = nil
-			end
-		else
-			-- Apply the offset in the root part's space: T = C0^-1 * D * C0 * anim
-			local c0 = p.joint.C0
-			local final = c0:Inverse() * offset * c0 * base
-			p.joint.Transform = final
-			p.written = final
-		end
-		if p.waist then
-			applyJoint(p.waist, waistHit)
-		end
-		if p.neck then
-			applyJoint(p.neck, neckHit)
-		end
+		applyPose(p, body, waistHit, neckHit)
 	end
 	for model in poses do
 		if not seen[model] then

@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config)
+local Ragdoll = require(script.Parent.Ragdoll)
 
 export type State = "Alive" | "Downed" | "Dead"
 
@@ -248,8 +249,14 @@ function Combatants.attachCharacter(c: Combatant, character: Model, onDied: ((Co
 	byCharacter[character] = c
 
 	humanoid.MaxHealth = Config.MAX_HEALTH
-	humanoid.BreakJointsOnDeath = true
+	-- dead bodies fall over instead of popping apart (see Ragdoll)
+	humanoid.BreakJointsOnDeath = false
 	humanoid.RequiresNeck = true
+	table.insert(c.characterConnections, Ragdoll.trackLiving(character))
+	table.insert(c.characterConnections, humanoid.Died:Connect(function()
+		-- a kill already started the fall with a push; this catches the rest
+		Ragdoll.fall(character)
+	end))
 
 	character:SetAttribute("CombatantId", c.id)
 	if onDied then

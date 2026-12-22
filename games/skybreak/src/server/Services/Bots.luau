@@ -10,9 +10,11 @@ local RunService = game:GetService("RunService")
 local Combatants = require(script.Parent.Combatants)
 local Squads = require(script.Parent.Squads)
 local World = require(script.Parent.World)
+local Outfit = require(script.Parent.Outfit)
 local Rig = require(script.Parent.Rig)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config)
+local Legends = require(Shared.Defs.Legends)
 local WeaponDefs = require(Shared.Defs.Weapons)
 local LootTables = require(Shared.Logic.LootTables)
 local RingMath = require(Shared.Logic.RingMath)
@@ -208,14 +210,7 @@ local function setAim(brain: Brain, humanoid: Humanoid?, dir: Vector3?)
 end
 
 local function spawnBody(c: Combatant, brain: Brain, position: Vector3)
-	local seed = tonumber(string.sub(c.id, 2)) or math.random(1, 9999)
-	local hue = (c.squadId * 0.618034) % 1
-	local model = Rig.build({
-		name = c.name,
-		outfit = Color3.fromHSV(hue, 0.55, 0.7),
-		pants = Color3.fromHSV(hue, 0.35, 0.3),
-		seed = seed,
-	})
+	local model = Rig.build({ name = c.name, look = Outfit.lookOf(c) })
 	model:PivotTo(CFrame.new(position))
 	local root = model:FindFirstChild("HumanoidRootPart")
 	if root and root:IsA("BasePart") then
@@ -1001,6 +996,11 @@ function Bots.init(services)
 end
 
 function Bots.start()
+	local ids = {}
+	for _, def in Legends.list do
+		table.insert(ids, def.id)
+	end
+	task.spawn(Rig.preload, ids)
 	RunService.Heartbeat:Connect(function(dt)
 		local t = os.clock()
 		for _, c in bots do

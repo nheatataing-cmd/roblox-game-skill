@@ -9,6 +9,7 @@
 local RunService = game:GetService("RunService")
 
 local Combatants = require(script.Parent.Combatants)
+local Ragdoll = require(script.Parent.Ragdoll)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Net = require(Shared.Net)
@@ -118,12 +119,36 @@ function Knockdown.knock(victim: Combatant, attacker: Combatant?, info: { [strin
 	return true
 end
 
+-- How hard each kind of hit throws the body, compared to a bullet.
+local BLOW_STRENGTH = { explosion = 1.8, melee = 1.3, ability = 1.2 }
+
+-- The shove a killing hit gives the body, or nil when it came from nowhere
+-- in particular (the ring, bleeding out, a fall).
+local function blowOf(victim: Combatant, attacker: Combatant?, info: { [string]: any }?): Ragdoll.Blow?
+	local source = if info then info.source else nil
+	if not info or source == "ring" or source == "bleedout" or source == "unknown" then
+		return nil
+	end
+	local to = info.position or Combatants.position(victim)
+	local from = info.fromPosition or (if attacker and attacker ~= victim then Combatants.position(attacker) else nil)
+	if typeof(to) ~= "Vector3" or typeof(from) ~= "Vector3" then
+		return nil
+	end
+	local flat = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
+	if flat.Magnitude < 0.1 then
+		return nil
+	end
+	return { dir = flat.Unit, strength = BLOW_STRENGTH[source :: string] or 1 }
+end
+
 -- Finishes a combatant off. Creates their death box and banner.
 function Knockdown.kill(victim: Combatant, attacker: Combatant?, info: { [string]: any }?)
 	if victim.state == "Dead" then
 		return
 	end
 	local position = Combatants.position(victim)
+	local blow = blowOf(victim, attacker, info)
+	local wasDowned = victim.state == "Downed"
 	victim.state = "Dead"
 	cancelSession(victim)
 	endSessionFor(victim)
@@ -160,7 +185,16 @@ function Knockdown.kill(victim: Combatant, attacker: Combatant?, info: { [string
 
 	local entries = S.Inventory.toEntries(victim)
 	if position then
-		local box = S.Loot.createDeathBox(victim, position, entries, banners)
+		-- the body falls away from the shooter, so the box goes on the
+		-- shooter's side instead of under it
+		local at = position
+		if blow then
+			local beside = position - blow.dir * 2.5
+			if S.World.hasLineOfSight(position, beside) then
+				at = beside
+			end
+		end
+		local box = S.Loot.createDeathBox(victim, at, entries, banners)
 		if box then
 			S.Respawn.onBoxCreated(box)
 		end
@@ -173,6 +207,9 @@ function Knockdown.kill(victim: Combatant, attacker: Combatant?, info: { [string
 	-- ragdoll and clean up the body
 	local humanoid = victim.humanoid
 	local character = victim.character
+	if character then
+		Ragdoll.fall(character, blow, wasDowned)
+	end
 	if humanoid and humanoid.Health > 0 then
 		humanoid.Health = 0
 	end
