@@ -1206,6 +1206,7 @@ end
 
 local terrainReal = nil
 local simTerrain = nil
+Engine.terrainColors = {} -- material name -> Color3
 
 local function checkTerrainMaterial(material, level)
 	if nativeTypeof(material) ~= "EnumItem" or material.EnumType ~= Enum.Material then
@@ -1276,9 +1277,11 @@ Proxy.methods("Terrain", {
 		if nativeTypeof(color) ~= "Color3" then
 			error("SetMaterialColor expects a Color3", 2)
 		end
+		Engine.terrainColors[material.Name] = color
 	end,
-	GetMaterialColor = function()
-		return Color3.new(0.5, 0.5, 0.5)
+	GetMaterialColor = function(_, material)
+		checkTerrainMaterial(material, 2)
+		return Engine.terrainColors[material.Name] or Color3.new(0.5, 0.5, 0.5)
 	end,
 	Clear = function()
 		if simTerrain then
