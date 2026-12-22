@@ -149,13 +149,14 @@ function Snapshot.take(engine, options)
 		end
 	end
 
-	local terrain = workspace:FindFirstChild("SimTerrain")
+	if not options.only then
+		-- in call order: later fills overwrite earlier ones
+		for _, f in engine.terrainFills do
+			table.insert(out.terrain, { f[1], { f[2].X, f[2].Y, f[2].Z }, frame(f[3]), f[4] })
+		end
+	end
 	for _, d in (options.only or workspace):GetDescendants() do
 		if not d:IsA("BasePart") or d:IsA("Terrain") then
-			continue
-		end
-		if terrain and d.Parent == terrain then
-			table.insert(out.terrain, { shapeOf(d), { d.Size.X, d.Size.Y, d.Size.Z }, frame(d.CFrame), (string.gsub(d.Name, "^Terrain", "")) })
 			continue
 		end
 		local transparency = d.Transparency

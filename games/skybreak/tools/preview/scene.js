@@ -124,6 +124,24 @@ const SHAPES = {
   limb: limb(),
 };
 
+// Generated meshes come with the scene, sized to a unit box like the rest.
+function addMeshes(meshes) {
+  for (const [name, m] of Object.entries(meshes || {})) {
+    const pos = [], nor = [], [sx, sy, sz] = m.size;
+    for (let i = 0; i < m.faces.length; i++) {
+      const p = m.faces[i] * 3, n = m.corners[i] * 3;
+      pos.push(m.points[p] / sx, m.points[p + 1] / sy, m.points[p + 2] / sz);
+      const v = new THREE.Vector3(m.normals[n] * sx, m.normals[n + 1] * sy, m.normals[n + 2] * sz).normalize();
+      nor.push(v.x, v.y, v.z);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.userData.leafy = m.leafy;
+    SHAPES['mesh:' + name] = g;
+  }
+}
+
 const srgb = (c) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace);
 function matrixOf(shape, size, f, out) {
   let [x, y, z] = size;
@@ -149,7 +167,7 @@ function addParts(scene, data) {
     const material = shaded(new THREE.MeshStandardMaterial({
       roughness: reflectance > 0.1 ? 0.15 : rough, metalness: Math.max(metal, reflectance > 0.1 ? 0.35 : 0),
       transparent: see, opacity: name === 'ForceField' ? 0.25 : name === 'Glass' ? Math.max(0.35, 1 - transparency) : 1 - transparency, depthWrite: !see,
-      side: shape === 'wedge' || shape === 'corner' ? THREE.DoubleSide : THREE.FrontSide,
+      side: shape === 'wedge' || shape === 'corner' || SHAPES[shape].userData.leafy ? THREE.DoubleSide : THREE.FrontSide,
     }), false);
     material.userData.kind = KINDS[kind];
     if (kind === 'neon') { material.emissive = new THREE.Color(1, 1, 1); material.emissiveIntensity = 0; }
@@ -225,6 +243,7 @@ function buildTerrain(data, region) {
       const o = Math.min(1, Math.max(0, 0.5 - d / STUDS));
       if (o <= 0) continue;
       const i = id(x, y, z);
+      if (name === 'Air') { occ[i] = Math.min(occ[i], 1 - o); continue; }
       if (o >= occ[i]) { mat[i] = mi; occ[i] = o; } else if (o > 0.5) mat[i] = mi;
     }
   }
@@ -323,6 +342,7 @@ window.setup = async (url, options) => {
   }));
   sky.renderOrder = -1;
   scene.add(sky);
+  addMeshes(data.meshes);
   addParts(scene, data);
   // reflections come from the sky alone
   const pmrem = new THREE.PMREMGenerator(renderer), env = new THREE.Scene();

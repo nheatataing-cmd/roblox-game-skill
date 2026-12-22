@@ -1207,6 +1207,7 @@ end
 local terrainReal = nil
 local simTerrain = nil
 Engine.terrainColors = {} -- material name -> Color3
+Engine.terrainFills = {} -- every fill in call order: { shape, size, cframe, material name }
 
 local function checkTerrainMaterial(material, level)
 	if nativeTypeof(material) ~= "EnumItem" or material.EnumType ~= Enum.Material then
@@ -1218,6 +1219,7 @@ local function checkTerrainMaterial(material, level)
 end
 
 local function terrainPart(shape, cf, size, material)
+	table.insert(Engine.terrainFills, { shape, size, cf, material.Name })
 	if material == Enum.Material.Air then
 		return
 	end
@@ -1284,6 +1286,7 @@ Proxy.methods("Terrain", {
 		return Engine.terrainColors[material.Name] or Color3.new(0.5, 0.5, 0.5)
 	end,
 	Clear = function()
+		table.clear(Engine.terrainFills)
 		if simTerrain then
 			Proxy.destroy(simTerrain)
 			simTerrain = nil
